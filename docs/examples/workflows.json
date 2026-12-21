@@ -1,0 +1,484 @@
+[
+  {
+    "name": "Scheduled sales report",
+    "graph": {
+      "schema_version": 1,
+      "nodes": [
+        {
+          "id": "start",
+          "type": "schedule_trigger",
+          "version": 1,
+          "config": {
+            "cron": "0 9 * * 1-5",
+            "timezone": "Asia/Kolkata"
+          }
+        },
+        {
+          "id": "sales",
+          "type": "google_sheets",
+          "version": 1,
+          "config": {
+            "spreadsheet_id": "sales_book",
+            "range": "Sales!A1:D100"
+          },
+          "operation": "read_range",
+          "connection_id": "conn_google"
+        },
+        {
+          "id": "summary",
+          "type": "ai_agent",
+          "version": 1,
+          "config": {
+            "task": "Summarize the sales rows for the team.",
+            "input": {
+              "rows": {
+                "$ref": "sales.rows"
+              }
+            },
+            "output_schema": {
+              "type": "object",
+              "properties": {
+                "summary": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "summary"
+              ],
+              "additionalProperties": false
+            },
+            "tools": []
+          }
+        },
+        {
+          "id": "review",
+          "type": "approval",
+          "version": 1,
+          "config": {
+            "title": "Approve the exact sales report email",
+            "reviewer_user_ids": [
+              "user_manager"
+            ],
+            "review": {
+              "to": [
+                "manager@example.com"
+              ],
+              "subject": "Sales report",
+              "body": {
+                "$ref": "summary.summary"
+              }
+            }
+          }
+        },
+        {
+          "id": "send",
+          "type": "outlook",
+          "version": 1,
+          "config": {
+            "to": {
+              "$ref": "review.review.to"
+            },
+            "subject": {
+              "$ref": "review.review.subject"
+            },
+            "body": {
+              "$ref": "review.review.body"
+            }
+          },
+          "operation": "send_email",
+          "connection_id": "conn_microsoft"
+        },
+        {
+          "id": "log",
+          "type": "google_sheets",
+          "version": 1,
+          "config": {
+            "spreadsheet_id": "sales_book",
+            "range": "'Report Log'!A:B",
+            "rows": [
+              [
+                "Sales report",
+                {
+                  "$ref": "send.accepted"
+                }
+              ]
+            ]
+          },
+          "operation": "append_rows",
+          "connection_id": "conn_google"
+        }
+      ],
+      "edges": [
+        {
+          "from": "start",
+          "to": "sales",
+          "port": "main"
+        },
+        {
+          "from": "sales",
+          "to": "summary",
+          "port": "main"
+        },
+        {
+          "from": "summary",
+          "to": "review",
+          "port": "main"
+        },
+        {
+          "from": "review",
+          "to": "send",
+          "port": "approved"
+        },
+        {
+          "from": "send",
+          "to": "log",
+          "port": "main"
+        }
+      ],
+      "layout": {
+        "start": {
+          "x": 0,
+          "y": 0
+        },
+        "sales": {
+          "x": 230,
+          "y": 0
+        },
+        "summary": {
+          "x": 460,
+          "y": 0
+        },
+        "review": {
+          "x": 690,
+          "y": 0
+        },
+        "send": {
+          "x": 920,
+          "y": 0
+        },
+        "log": {
+          "x": 0,
+          "y": 160
+        }
+      }
+    }
+  },
+  {
+    "name": "Support routing",
+    "graph": {
+      "schema_version": 1,
+      "nodes": [
+        {
+          "id": "start",
+          "type": "manual_trigger",
+          "version": 1,
+          "config": {}
+        },
+        {
+          "id": "message",
+          "type": "gmail",
+          "version": 1,
+          "config": {
+            "message_id": {
+              "$ref": "start.payload.message_id"
+            }
+          },
+          "operation": "read_message",
+          "connection_id": "conn_google"
+        },
+        {
+          "id": "classify",
+          "type": "ai_agent",
+          "version": 1,
+          "config": {
+            "task": "Classify the message priority as urgent or routine.",
+            "input": {
+              "message": {
+                "$ref": "message.message"
+              }
+            },
+            "output_schema": {
+              "type": "object",
+              "properties": {
+                "priority": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "priority"
+              ],
+              "additionalProperties": false
+            },
+            "tools": []
+          }
+        },
+        {
+          "id": "urgent",
+          "type": "if",
+          "version": 1,
+          "config": {
+            "condition": {
+              "op": "eq",
+              "left": {
+                "$ref": "classify.priority"
+              },
+              "right": "urgent"
+            }
+          }
+        },
+        {
+          "id": "issue",
+          "type": "jira_cloud",
+          "version": 1,
+          "config": {
+            "project_key": "SUP",
+            "issue_type_id": "10001",
+            "summary": "Review urgent support message"
+          },
+          "operation": "create_issue",
+          "connection_id": "conn_jira"
+        },
+        {
+          "id": "notify",
+          "type": "microsoft_teams",
+          "version": 1,
+          "config": {
+            "team_id": "team_support",
+            "channel_id": "channel_triage",
+            "text": {
+              "$ref": "issue.issue_key"
+            }
+          },
+          "operation": "post_channel_message",
+          "connection_id": "conn_microsoft"
+        },
+        {
+          "id": "routine",
+          "type": "set_fields",
+          "version": 1,
+          "config": {
+            "mode": "replace",
+            "fields": {
+              "status": "logged for review"
+            }
+          }
+        }
+      ],
+      "edges": [
+        {
+          "from": "start",
+          "to": "message",
+          "port": "main"
+        },
+        {
+          "from": "message",
+          "to": "classify",
+          "port": "main"
+        },
+        {
+          "from": "classify",
+          "to": "urgent",
+          "port": "main"
+        },
+        {
+          "from": "urgent",
+          "to": "issue",
+          "port": "true"
+        },
+        {
+          "from": "issue",
+          "to": "notify",
+          "port": "main"
+        },
+        {
+          "from": "urgent",
+          "to": "routine",
+          "port": "false"
+        }
+      ],
+      "layout": {
+        "start": {
+          "x": 0,
+          "y": 0
+        },
+        "message": {
+          "x": 230,
+          "y": 0
+        },
+        "classify": {
+          "x": 460,
+          "y": 0
+        },
+        "urgent": {
+          "x": 690,
+          "y": 0
+        },
+        "issue": {
+          "x": 920,
+          "y": 0
+        },
+        "notify": {
+          "x": 0,
+          "y": 160
+        },
+        "routine": {
+          "x": 230,
+          "y": 160
+        }
+      }
+    }
+  },
+  {
+    "name": "Parallel document processing",
+    "graph": {
+      "schema_version": 1,
+      "nodes": [
+        {
+          "id": "start",
+          "type": "manual_trigger",
+          "version": 1,
+          "config": {}
+        },
+        {
+          "id": "split",
+          "type": "parallel_split",
+          "version": 1,
+          "config": {
+            "branches": [
+              "google",
+              "microsoft"
+            ],
+            "join_node_id": "joined"
+          }
+        },
+        {
+          "id": "google",
+          "type": "google_drive",
+          "version": 1,
+          "config": {
+            "file_id": "google_file"
+          },
+          "operation": "download_file",
+          "connection_id": "conn_google"
+        },
+        {
+          "id": "microsoft",
+          "type": "onedrive",
+          "version": 1,
+          "config": {
+            "drive_id": "drive_ops",
+            "file_id": "microsoft_file"
+          },
+          "operation": "download_file",
+          "connection_id": "conn_microsoft"
+        },
+        {
+          "id": "joined",
+          "type": "join",
+          "version": 1,
+          "config": {
+            "split_node_id": "split",
+            "failure_policy": "collect"
+          }
+        },
+        {
+          "id": "format",
+          "type": "code",
+          "version": 1,
+          "config": {
+            "source": "input => ({details: JSON.stringify(input.branches)})",
+            "input": {
+              "branches": {
+                "$ref": "joined.branches"
+              }
+            }
+          }
+        },
+        {
+          "id": "save",
+          "type": "sharepoint",
+          "version": 1,
+          "config": {
+            "site_id": "site_ops",
+            "list_id": "list_archive",
+            "fields": {
+              "Title": "Combined document result",
+              "Details": {
+                "$ref": "format.result.details"
+              }
+            }
+          },
+          "operation": "create_item",
+          "connection_id": "conn_microsoft"
+        }
+      ],
+      "edges": [
+        {
+          "from": "start",
+          "to": "split",
+          "port": "main"
+        },
+        {
+          "from": "split",
+          "to": "google",
+          "port": "google"
+        },
+        {
+          "from": "split",
+          "to": "microsoft",
+          "port": "microsoft"
+        },
+        {
+          "from": "google",
+          "to": "joined",
+          "port": "main"
+        },
+        {
+          "from": "microsoft",
+          "to": "joined",
+          "port": "main"
+        },
+        {
+          "from": "joined",
+          "to": "format",
+          "port": "main"
+        },
+        {
+          "from": "format",
+          "to": "save",
+          "port": "main"
+        }
+      ],
+      "layout": {
+        "start": {
+          "x": 0,
+          "y": 0
+        },
+        "split": {
+          "x": 230,
+          "y": 0
+        },
+        "google": {
+          "x": 460,
+          "y": 0
+        },
+        "microsoft": {
+          "x": 690,
+          "y": 0
+        },
+        "joined": {
+          "x": 920,
+          "y": 0
+        },
+        "format": {
+          "x": 0,
+          "y": 160
+        },
+        "save": {
+          "x": 230,
+          "y": 160
+        }
+      }
+    }
+  }
+]

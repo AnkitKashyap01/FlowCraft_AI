@@ -10,6 +10,7 @@ from flowcraft.api.auth import Registration
 from flowcraft.api.errors import ApiError
 from flowcraft.api.main import create_app
 from flowcraft.core.config import Settings
+from flowcraft.core.logging import configure_logging
 from flowcraft.db.session import database_sessions
 from flowcraft.orchestration.startup import initialize_namespace
 from flowcraft.orchestration.worker import run_worker
@@ -30,6 +31,7 @@ def main() -> None:
     worker.add_argument("pool", choices=("workflow", "connectors", "ai"))
     args = parser.parse_args()
     settings = Settings()
+    configure_logging(settings.log_level)
 
     if args.command == "bootstrap-owner":
         password = getpass("Owner password (at least 12 characters): ")

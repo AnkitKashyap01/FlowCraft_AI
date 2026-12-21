@@ -11,12 +11,14 @@ from flowcraft.api import ai, approvals, auth, connections, hooks, runs, workflo
 from flowcraft.api.dependencies import Db
 from flowcraft.api.errors import ApiError, install_errors
 from flowcraft.core.config import Settings
+from flowcraft.core.logging import configure_logging
 from flowcraft.db.models import Workspace
 from flowcraft.db.session import database_sessions
 
 
 def create_app(settings: Settings | None = None, sessions: sessionmaker | None = None) -> FastAPI:
     settings = settings or Settings()
+    configure_logging(settings.log_level)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
