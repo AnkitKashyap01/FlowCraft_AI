@@ -572,6 +572,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/ai/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate */
+        post: operations["generate_api_v1_workspaces__workspace_id__ai_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/workflows/{workflow_id}/ai/revise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revise */
+        post: operations["revise_api_v1_workspaces__workspace_id__workflows__workflow_id__ai_revise_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/workflows/{workflow_id}/ai/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve */
+        post: operations["resolve_api_v1_workspaces__workspace_id__workflows__workflow_id__ai_resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -719,6 +770,19 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** Generate */
+        Generate: {
+            /** Prompt */
+            prompt: string;
+        };
+        /** Generated */
+        Generated: {
+            workflow: components["schemas"]["WorkflowView"];
+            /** Clarification */
+            clarification: string | null;
+            /** Changed Node Ids */
+            changed_node_ids: string[];
         };
         /** GrantEdit */
         GrantEdit: {
@@ -905,6 +969,16 @@ export interface components {
             /** Field */
             field?: string | null;
         };
+        /** ResolveField */
+        ResolveField: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Node Id */
+            node_id: string;
+            /** Field */
+            field: string;
+            value: components["schemas"]["JsonValue"];
+        };
         /** Resource */
         Resource: {
             /** Id */
@@ -926,10 +1000,28 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** Revise */
+        Revise: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Prompt */
+            prompt: string;
+        };
         /** Revision */
         Revision: {
             /** Expected Revision */
             expected_revision: number;
+        };
+        /** RevisionProposal */
+        RevisionProposal: {
+            /** Expected Revision */
+            expected_revision: number;
+            graph: components["schemas"]["Graph"];
+            /** Changed Node Ids */
+            changed_node_ids: string[];
+            validation: components["schemas"]["ValidationReport"];
+            /** Clarification */
+            clarification: string | null;
         };
         /**
          * Role
@@ -2430,6 +2522,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApprovalView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_api_v1_workspaces__workspace_id__ai_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Generate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Generated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revise_api_v1_workspaces__workspace_id__workflows__workflow_id__ai_revise_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Revise"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionProposal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_api_v1_workspaces__workspace_id__workflows__workflow_id__ai_resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveField"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowView"];
                 };
             };
             /** @description Validation Error */

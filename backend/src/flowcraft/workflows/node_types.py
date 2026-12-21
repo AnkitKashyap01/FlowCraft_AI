@@ -35,6 +35,7 @@ class ToolReference(Contract):
     operation: Identifier
     connection_id: Identifier | None = None
     require_approval: bool = True
+    reviewer_user_ids: list[Identifier] = Field(default_factory=list)
 
 
 Duration = Annotated[int, Field(ge=0, le=31_536_000)]

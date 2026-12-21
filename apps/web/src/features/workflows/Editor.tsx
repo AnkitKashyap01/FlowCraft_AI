@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Connection } from "@xyflow/react";
 import { api } from "../../app/api";
+import { RevisionPanel } from "../builder/RevisionPanel";
 import { WebhookCredentialPicker } from "../connections/WebhookCredentialPicker";
 import { RunInspector } from "../executions/RunInspector";
 import type { Role, Session } from "../../app/api";
@@ -16,8 +17,9 @@ const operationValue = (operation: Operation) => operation.node_type + ":" + (op
 const groups = ["trigger", "control", "programmable", "connector"] as const;
 const groupNames = { trigger: "Triggers", control: "Control and data", programmable: "Programmable", connector: "Connectors" };
 
-export function Editor({ workflow, base, session, role, operations, onClose, onUpdate, onDuplicate }: {
+export function Editor({ workflow, base, session, role, operations, onClose, onUpdate, onDuplicate, clarification }: {
   workflow: Workflow;
+  clarification?: string | null;
   base: string;
   session: Session;
   role: Role;
@@ -164,6 +166,8 @@ export function Editor({ workflow, base, session, role, operations, onClose, onU
     </div>
     {error && <p className="notice" role="alert">{error}</p>}
     {notice && <p className="workflow-notice" role="status">{notice}</p>}
+    {clarification && <p className="workflow-notice">{clarification}</p>}
+    {editable && <RevisionPanel path={path} workflow={saved} session={session} dirty={dirty} onApplied={loadDraft} />}
     <div className="editor-grid">
       <div className="editor-main">
         {editable && <div className="node-toolbar">

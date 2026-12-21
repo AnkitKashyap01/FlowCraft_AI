@@ -108,8 +108,17 @@ class Interpreter:
             retry_policy=RetryPolicy(maximum_attempts=step.attempts),
         )
 
-        while outcome.resume_at or outcome.child_ids:
-            if outcome.child_ids:
+        while outcome.resume_at or outcome.child_ids or outcome.tool_node_id:
+            if outcome.tool_node_id:
+                await workflow.execute_activity(
+                    "flowcraft.connector",
+                    StepRequest(run_id, outcome.tool_node_id, []),
+                    task_queue=outcome.tool_queue,
+                    result_type=StepOutcome,
+                    start_to_close_timeout=timedelta(seconds=30),
+                    retry_policy=RetryPolicy(maximum_attempts=3),
+                )
+            elif outcome.child_ids:
                 for index in range(0, len(outcome.child_ids), outcome.concurrency):
                     await asyncio.gather(
                         *(
@@ -139,8 +148,9 @@ class Interpreter:
                 else:
                     await workflow.sleep(duration)
             outcome = await workflow.execute_activity(
-                "flowcraft.resume",
+                "flowcraft.agent" if step.handler == "flowcraft.agent" else "flowcraft.resume",
                 request,
+                task_queue=step.queue,
                 result_type=StepOutcome,
                 start_to_close_timeout=DB_TIMEOUT,
                 retry_policy=DB_RETRIES,

@@ -37,6 +37,8 @@ class StepOutcome:
     approval_id: str | None = None
     child_ids: list[str] = field(default_factory=list)
     concurrency: int = 1
+    tool_node_id: str | None = None
+    tool_queue: str | None = None
 
 
 @dataclass(frozen=True)
