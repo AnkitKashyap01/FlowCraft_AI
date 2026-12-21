@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Connection } from "@xyflow/react";
 import { api } from "../../app/api";
+import { WebhookCredentialPicker } from "../connections/WebhookCredentialPicker";
+import { RunInspector } from "../executions/RunInspector";
 import type { Role, Session } from "../../app/api";
 import { Canvas, edgeId } from "./Canvas";
 import { NodeSettings } from "./NodeSettings";
@@ -36,6 +38,7 @@ export function Editor({ workflow, base, session, role, operations, onClose, onU
   const [busy, setBusy] = useState(false);
   const [editorReset, setEditorReset] = useState(0);
   const path = base + "/" + encodeURIComponent(workflow.id);
+  const workspacePath = base.replace(/\/workflows$/, "");
   const nodes = graph.nodes ?? [];
   const edges = graph.edges ?? [];
   const editable = role !== "viewer" && !saved.archived;
@@ -175,7 +178,7 @@ export function Editor({ workflow, base, session, role, operations, onClose, onU
           </select></label>
           <button type="button" disabled={!picked || nodes.length >= 100 || busy} onClick={addNode}>Add node</button>
         </div>}
-        <Canvas graph={graph} operations={operations} selectedId={selected} onChange={setGraph}
+        <Canvas key={editorReset} graph={graph} operations={operations} selectedId={selected} onChange={setGraph}
           blockedIds={new Set(report.requirements.flatMap((item) => item.node_id ? [item.node_id] : []))}
           editable={editable && !busy} onSelect={setSelected} onConnect={connect} />
         <Wiring graph={graph} operations={operations} editable={editable && !busy} connect={connect}
@@ -191,6 +194,10 @@ export function Editor({ workflow, base, session, role, operations, onClose, onU
         {selectedNode && <NodeSettings key={selectedNode.id + ":" + editorReset}
           graph={graph} node={selectedNode} operation={getOperation(operations, selectedNode)}
           operations={operations} editable={editable && !busy} onChange={changeNode}
+          signingField={selectedNode.type === "webhook_trigger" ? <WebhookCredentialPicker
+            workspacePath={workspacePath} session={session} editable={editable && !busy} owner={role === "owner"}
+            value={String(selectedNode.config.signing_connection_id ?? "")} onChange={(id) =>
+              changeNode({ ...selectedNode, config: { ...selectedNode.config, signing_connection_id: id } })} /> : undefined}
           onRemove={() => removeNode(selectedNode.id)} />}
       </aside>
     </div>
@@ -210,6 +217,8 @@ export function Editor({ workflow, base, session, role, operations, onClose, onU
         <strong>Revision {version.revision}</strong> <span>{version.name}</span> <code>{version.id}</code>
       </li>)}</ul>}
     </section>
+    <RunInspector workflow={saved} workspacePath={workspacePath} path={path} session={session}
+      role={role} versions={versions} dirty={dirty} ready={report.ready} />
     <div className="editor-actions">
       <button type="button" className="secondary" disabled={busy} onClick={() => perform(async () => {
         loadDraft(await api<Workflow>(path));

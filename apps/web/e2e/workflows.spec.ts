@@ -29,6 +29,7 @@ test("connects nodes in a saved draft and publishes an immutable version", async
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("All graph checks passed.")).toBeVisible();
   await page.getByRole("button", { name: "Reload saved draft" }).click();
+  await expect(page.getByRole("button", { name: "Remove connection" })).toHaveCount(1);
   await expect(page.locator(".react-flow__edge")).toHaveCount(1);
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(page.getByText("Published revision 3.")).toBeVisible();

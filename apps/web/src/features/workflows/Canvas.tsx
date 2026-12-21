@@ -1,5 +1,6 @@
+import { useLayoutEffect } from "react";
 import {
-  Background, Controls, Handle, Position, ReactFlow,
+  Background, Controls, Handle, Position, ReactFlow, useUpdateNodeInternals,
 } from "@xyflow/react";
 import type {
   Connection, EdgeChange, Node as CanvasNode, NodeChange, NodeProps, NodeTypes,
@@ -16,7 +17,12 @@ type FlowNode = CanvasNode<{
   blocked: boolean;
 }, "flowcraft">;
 
-function CardNode({ data, selected }: NodeProps<FlowNode>) {
+function CardNode({ id, data, selected }: NodeProps<FlowNode>) {
+  const updateNodeInternals = useUpdateNodeInternals();
+  const portSignature = data.ports.join(",");
+  useLayoutEffect(() => {
+    updateNodeInternals(id);
+  }, [data.blocked, data.trigger, id, portSignature, updateNodeInternals]);
   return <div className={`flow-node${selected ? " selected" : ""}`}>
     {!data.trigger && <Handle type="target" position={Position.Left} />}
     <strong>{data.label}</strong>

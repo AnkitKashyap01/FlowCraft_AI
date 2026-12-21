@@ -31,4 +31,4 @@ pnpm --filter @flowcraft/web test:e2e
 
 Run Playwright against a local stack. The browser test creates a workspace in the target database. The API tests run Alembic on temporary SQLite databases by default. Set `FLOWCRAFT_TEST_DATABASE_URL` to a PostgreSQL test database to run the same tests in isolated schemas on PostgreSQL.
 
-Read the [architecture notes](docs/architecture.md) for storage, authentication and service boundaries.
+Read the [architecture notes](docs/architecture.md) for service boundaries and the [trigger runbook](docs/runbooks/trigger-execution.md) for manual, scheduled and webhook runs.

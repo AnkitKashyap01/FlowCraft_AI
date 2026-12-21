@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
@@ -44,7 +45,9 @@ def sessions(tmp_path, monkeypatch):
 
 @pytest.fixture
 def app(sessions):
-    return create_app(Settings(app_env="test"), sessions)
+    return create_app(
+        Settings(app_env="test", connection_encryption_key=Fernet.generate_key().decode()), sessions
+    )
 
 
 @pytest.fixture
