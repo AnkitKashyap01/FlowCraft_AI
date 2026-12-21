@@ -34,3 +34,5 @@ Run Playwright against a local stack. The browser test creates a workspace in th
 Read the [architecture notes](docs/architecture.md) for service boundaries and the [trigger runbook](docs/runbooks/trigger-execution.md) for manual, scheduled and webhook runs.
 
 Connect dedicated test accounts using the [Google Workspace](docs/connectors/google-workspace.md) and [Microsoft 365](docs/connectors/microsoft-365.md) guides. Live connection checks are tracked in [connector verification](docs/connectors/verification.md).
+
+The [control and approval runbook](docs/runbooks/controls-and-approvals.md) covers waits, reusable child workflows, JavaScript transformations and approval routing.

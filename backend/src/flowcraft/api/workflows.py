@@ -8,12 +8,20 @@ from sqlalchemy.orm import Session
 from flowcraft.api.dependencies import CurrentUser, Db, WriteUser
 from flowcraft.api.errors import ApiError
 from flowcraft.connectors.service import binding_check
+from flowcraft.core.config import Settings
 from flowcraft.db.models import Membership
 from flowcraft.orchestration.store import sync_trigger, trigger_binding_issues, trigger_for
 from flowcraft.workflows.catalog import OPERATIONS
 from flowcraft.workflows.models import Workflow, WorkflowVersion
 from flowcraft.workflows.operation import Operation, OperationView
-from flowcraft.workflows.schemas import Contract, Graph, GraphName, Node, ValidationReport
+from flowcraft.workflows.schemas import (
+    Contract,
+    Graph,
+    GraphName,
+    Node,
+    Requirement,
+    ValidationReport,
+)
 from flowcraft.workflows.validation import binding_issues, validate_graph
 from flowcraft.workspaces.access import Role, require_role
 
@@ -97,16 +105,8 @@ def workspace_binding(
     if node.type in {"subworkflow", "for_each"}:
         field = "body_workflow_version_id" if node.type == "for_each" else "workflow_version_id"
         version_id = node.config.get(field)
-        if isinstance(version_id, str):
-            source = db.scalar(
-                select(Workflow.id)
-                .join(WorkflowVersion)
-                .where(
-                    WorkflowVersion.id == version_id, Workflow.workspace_id == workflow.workspace_id
-                )
-            )
-            if source and source != workflow.id:
-                return []
+        if isinstance(version_id, str) and compatible_child(db, workflow, version_id):
+            return []
     if node.type == "approval":
         reviewers = node.config.get("reviewer_user_ids")
         if (
@@ -125,10 +125,49 @@ def workspace_binding(
     return requirements
 
 
+def compatible_child(db: Session, workflow: Workflow, version_id: str) -> bool:
+    pending = [version_id]
+    visited = set()
+    while pending:
+        current = pending.pop()
+        if current in visited:
+            continue
+        visited.add(current)
+        source = db.execute(
+            select(Workflow.id, WorkflowVersion.graph)
+            .join(WorkflowVersion)
+            .where(
+                WorkflowVersion.id == current,
+                Workflow.workspace_id == workflow.workspace_id,
+                Workflow.archived.is_(False),
+            )
+        ).one_or_none()
+        if source is None or source.id == workflow.id:
+            return False
+        for item in Graph.model_validate(source.graph).nodes:
+            field = {
+                "for_each": "body_workflow_version_id",
+                "subworkflow": "workflow_version_id",
+            }.get(item.type)
+            if field and isinstance(child := item.config.get(field), str):
+                pending.append(child)
+    return True
+
+
 def validate_workflow(
     db: Session, workflow: Workflow, user_id: str | None = None
 ) -> ValidationReport:
     graph = Graph.model_validate(workflow.graph)
+    if len(graph.nodes) > Settings().max_graph_nodes:
+        return ValidationReport(
+            ready=False,
+            requirements=[
+                Requirement(
+                    code="graph_limit_exceeded",
+                    message="The draft exceeds the workspace graph limit.",
+                )
+            ],
+        )
     return validate_graph(
         graph, lambda node, operation: workspace_binding(db, workflow, node, operation, user_id)
     )

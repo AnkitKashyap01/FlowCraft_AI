@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { ApiError, api } from "./api";
 import type { Member, Role, Session, Workspace } from "./api";
 import { WorkflowPanel } from "../features/workflows/WorkflowPanel";
+import { ApprovalInbox } from "../features/approvals/ApprovalInbox";
 import { ConnectionsPanel } from "../features/connections/ConnectionsPanel";
 
 const roles: Role[] = ["viewer", "editor", "owner"];
@@ -130,6 +131,7 @@ function WorkspaceHome({ session }: { session: Session }) {
         {selected.role === "owner" && <Members key={selected.id} session={session} workspace={selected} />}
       </section>
       <ConnectionsPanel key={"connections:" + selected.id} session={session} workspace={selected} />
+      <ApprovalInbox key={"approvals:" + selected.id} session={session} workspace={selected} />
       <WorkflowPanel key={selected.id} session={session} workspace={selected} />
     </>}
   </main>;

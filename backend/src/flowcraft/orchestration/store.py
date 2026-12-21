@@ -40,8 +40,8 @@ def record_event(db: Session, run: Run, kind: str, *, node_id: str | None = None
     )
 
 
-def append_outbox(db: Session, run: Run, kind: str) -> None:
-    db.add(OutboxEvent(run_id=run.id, kind=kind))
+def append_outbox(db: Session, run: Run, kind: str, *, event_key: str = "") -> None:
+    db.add(OutboxEvent(run_id=run.id, kind=kind, event_key=event_key))
 
 
 def trigger_node(graph: dict) -> Node:
@@ -140,12 +140,15 @@ def enqueue_run(
     trigger: Trigger | None = None,
     dedup_key: str | None = None,
     skipped=False,
+    parent_run_id: str | None = None,
+    dispatch: bool = True,
 ) -> Run:
     node = trigger_node(graph)
     run = Run(
         workspace_id=workflow.workspace_id,
         workflow_id=workflow.id,
         user_id=user_id,
+        parent_run_id=parent_run_id,
         version_id=version.id if version is not None else None,
         trigger_id=trigger.id if trigger is not None else None,
         revision=revision,
@@ -164,12 +167,16 @@ def enqueue_run(
         record_event(db, run, "run_skipped", reason="schedule_overlap")
     else:
         record_event(db, run, "run_queued", mode=mode)
-        append_outbox(db, run, "run_start")
+        if dispatch:
+            append_outbox(db, run, "run_start")
     return run
 
 
 def authorize_run(db: Session, run: Run) -> None:
-    minimum = Role.OWNER if run.mode in {"schedule", "webhook"} else Role.EDITOR
+    root = run
+    while root.parent_run_id:
+        root = db.get_one(Run, root.parent_run_id)
+    minimum = Role.OWNER if root.mode in {"schedule", "webhook"} else Role.EDITOR
     require_role(db, run.workspace_id, run.user_id, minimum)
 
 

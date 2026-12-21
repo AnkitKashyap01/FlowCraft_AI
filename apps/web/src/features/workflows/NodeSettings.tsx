@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { ReviewerPicker } from "../approvals/ReviewerPicker";
 import { ConnectionSelect } from "../connections/ConnectionSelect";
 import { ResourcePicker } from "../connections/ResourcePicker";
 import { fieldLabel, getOperation } from "./types";
@@ -146,7 +147,9 @@ export function NodeSettings({ graph, node, operation, operations, editable, onC
       }} />
     </label>}
     {signingField}
-    {Object.entries(schema?.properties ?? {}).filter(([name]) => !signingField || name !== "signing_connection_id").map(([name, field]) => <div key={name}>
+    {node.type === "approval" && <ReviewerPicker workspacePath={workspacePath} value={node.config.reviewer_user_ids}
+      editable={editable} onChange={(value) => onChange({ ...node, config: { ...node.config, reviewer_user_ids: value } })} />}
+    {Object.entries(schema?.properties ?? {}).filter(([name]) => (!signingField || name !== "signing_connection_id") && (node.type !== "approval" || name !== "reviewer_user_ids")).map(([name, field]) => <div key={name}>
       <Field
       label={fieldLabel(name)} schema={field} value={node.config[name]} references={references}
       editable={editable} onChange={(value) => {

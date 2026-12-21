@@ -4,7 +4,7 @@
   "packageManager": "pnpm@10.28.2",
   "scripts": {
     "build": "pnpm --filter @flowcraft/web build",
-    "test": "pnpm --filter @flowcraft/web test",
+    "test": "pnpm --filter @flowcraft/web test && pnpm --filter @flowcraft/code-runner test",
     "openapi:types": "pnpm --filter @flowcraft/web openapi:types"
   }
 }

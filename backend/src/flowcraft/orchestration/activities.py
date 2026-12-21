@@ -1,12 +1,15 @@
 import logging
 
+from sqlalchemy import select, update
 from sqlalchemy.orm import sessionmaker
 from temporalio import activity
 
 from flowcraft.api.errors import ApiError
+from flowcraft.approvals.models import Approval
 from flowcraft.connectors.service import OAUTH_KINDS
 from flowcraft.core.config import Settings
-from flowcraft.orchestration.models import NodeRun, utcnow
+from flowcraft.orchestration.control_logic import CONTROL_TYPES, graph_paths, reachable
+from flowcraft.orchestration.models import NodeRun, Run, utcnow
 from flowcraft.orchestration.store import TERMINAL, authorize_run, record_event, run_for
 from flowcraft.orchestration.wire import FinishRequest, Plan, PlannedStep, StepOutcome, StepRequest
 from flowcraft.workflows.catalog import OPERATIONS
@@ -57,9 +60,23 @@ class RunActivities:
                 record_event(db, run, "run_started")
             graph = Graph.model_validate(run.snapshot)
             steps = []
+            successors, predecessors = graph_paths(graph)
+            branch_members = set()
+            for split in graph.nodes:
+                if split.type == "parallel_split" and isinstance(
+                    join := split.config.get("join_node_id"), str
+                ):
+                    ancestors = reachable(join, predecessors)
+                    for target in successors.get(split.id, ()):
+                        branch_members.update(reachable(target, successors, stop=join) & ancestors)
             for node in graph.nodes:
                 operation = OPERATIONS[(node.type, node.version, node.operation)]
                 connector = operation.credential in OAUTH_KINDS
+                handler = "flowcraft.step"
+                if connector:
+                    handler = "flowcraft.connector"
+                elif node.type in CONTROL_TYPES:
+                    handler = "flowcraft.control"
                 steps.append(
                     PlannedStep(
                         node_id=node.id,
@@ -73,11 +90,15 @@ class RunActivities:
                         attempts=max(2, operation.retry_attempts)
                         if connector
                         else operation.retry_attempts,
-                        handler="flowcraft.connector" if connector else "flowcraft.step",
+                        handler=handler,
+                        join_split=node.config.get("split_node_id")
+                        if node.type == "join"
+                        else None,
+                        branch_member=node.id in branch_members,
                         queue=self.settings.temporal_connector_queue if connector else None,
                     )
                 )
-            return Plan(steps)
+            return Plan(steps, self.settings.max_concurrent_branches)
 
     @activity.defn(name="flowcraft.step")
     def step(self, request: StepRequest) -> StepOutcome:
@@ -156,4 +177,24 @@ class RunActivities:
             )
             run.error = problem(request.code) if request.code and run.status == "failed" else None
             run.finished_at = utcnow()
+            if run.status in {"canceled", "failed", "needs_review"}:
+                children = db.scalars(
+                    select(Run)
+                    .where(
+                        Run.parent_run_id == run.id,
+                        Run.status.in_(("queued", "running")),
+                    )
+                    .with_for_update()
+                )
+                for child in children:
+                    child.cancel_requested = True
+                    if child.status == "queued":
+                        child.status = "canceled"
+                        child.finished_at = run.finished_at
+                        record_event(db, child, "run_canceled", reason="parent_finished")
+                db.execute(
+                    update(Approval)
+                    .where(Approval.run_id == run.id, Approval.status == "pending")
+                    .values(status="canceled", decided_at=run.finished_at)
+                )
             record_event(db, run, "run_" + run.status, error=run.error)

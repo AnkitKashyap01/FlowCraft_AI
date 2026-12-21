@@ -43,6 +43,9 @@ class Run(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     version_id: Mapped[str | None] = mapped_column(ForeignKey("workflow_versions.id"))
     trigger_id: Mapped[str | None] = mapped_column(ForeignKey("triggers.id"))
+    parent_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("runs.id", ondelete="SET NULL", name="fk_runs_parent_run_id")
+    )
     dedup_key: Mapped[str | None] = mapped_column(String(255))
     mode: Mapped[str] = mapped_column(String(20))
     trigger_kind: Mapped[str] = mapped_column(String(30))
@@ -67,6 +70,7 @@ class NodeRun(Base):
     status: Mapped[str] = mapped_column(String(24))
     port: Mapped[str | None] = mapped_column(String(100))
     data: Mapped[Any | None] = mapped_column(Document)
+    state: Mapped[dict | None] = mapped_column(Document)
     error: Mapped[dict | None] = mapped_column(Document)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -86,13 +90,14 @@ class RunEvent(Base):
 class OutboxEvent(Base):
     __tablename__ = "outbox_events"
     __table_args__ = (
-        UniqueConstraint("run_id", "kind", name="unique_run_outbox_event"),
+        UniqueConstraint("run_id", "kind", "event_key", name="unique_run_outbox_event_key"),
         Index("ix_outbox_ready", "delivered_at", "available_at"),
     )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     run_id: Mapped[str] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"))
     kind: Mapped[str] = mapped_column(String(32))
+    event_key: Mapped[str] = mapped_column(String(64), server_default="")
     attempts: Mapped[int] = mapped_column(default=0)
     lease: Mapped[str | None] = mapped_column(String(32))
     available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
