@@ -23,16 +23,15 @@
   border-radius: 12px; overflow: hidden;
 }
 .flow-node {
-  min-width: 162px; color: #222c43; background: #fff; border: 1px solid #bcc3d9;
-  border-radius: 9px; padding: 10px 12px; box-shadow: 0 2px 6px #20294017;
+  height: 100%; position: relative; color: #222c43; background: #fff; border: 1px solid #bcc3d9;
+  border-radius: 9px; box-shadow: 0 2px 6px #20294017;
 }
 .flow-node.selected { outline: 2px solid #7468de; outline-offset: 2px; }
-.flow-node > strong, .flow-node > span, .flow-node > small { display: block; }
-.flow-node > span { color: #525e77; font-size: 12px; }
-.flow-node > small { color: #875713; font-size: 11px; margin-top: 5px; }
-.node-ports { margin-top: 4px; }
-.node-port { position: relative; text-align: right; font-size: 11px; min-height: 18px; }
-.node-port .react-flow__handle-right { right: -13px; }
+.node-heading { height: 63px; padding: 7px 10px 0; }
+.node-heading > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.node-heading > span { color: #525e77; font-size: 12px; }
+.node-heading > small { color: #875713; font-size: 11px; }
+.node-port { text-align: right; padding: 0 10px; font-size: 11px; line-height: 20px; }
 .flow-node .react-flow__handle { background: #4e40b8; border-color: #fff; width: 8px; height: 8px; }
 .editor-settings {
   border: 1px solid #dce0ef; border-radius: 12px; background: #fafbfe;
