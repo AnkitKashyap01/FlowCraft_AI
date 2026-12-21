@@ -1461,6 +1461,207 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/connections/{connection_id}/credentials": {
+      "put": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Replace Credentials",
+        "operationId": "replace_credentials_api_v1_workspaces__workspace_id__connections__connection_id__credentials_put",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialsEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/http-destinations": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "List Destinations",
+        "operationId": "list_destinations_api_v1_workspaces__workspace_id__http_destinations_get",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response List Destinations Api V1 Workspaces  Workspace Id  Http Destinations Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Approve Destination",
+        "operationId": "approve_destination_api_v1_workspaces__workspace_id__http_destinations_put",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Destination"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Destination"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/http-destinations/{host}": {
+      "delete": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Remove Destination",
+        "operationId": "remove_destination_api_v1_workspaces__workspace_id__http_destinations__host__delete",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Host"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/connections/{connection_id}/oauth/start": {
       "post": {
         "tags": [
@@ -1884,6 +2085,23 @@
                 }
               ],
               "title": "Team Id"
+            }
+          },
+          {
+            "name": "board_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Board Id"
             }
           },
           {
@@ -2441,7 +2659,15 @@
             "type": "string",
             "enum": [
               "google",
-              "microsoft"
+              "microsoft",
+              "slack",
+              "notion",
+              "github",
+              "jira",
+              "trello",
+              "discord_webhook",
+              "http",
+              "smtp"
             ],
             "title": "Provider"
           },
@@ -2450,6 +2676,16 @@
             "maxLength": 120,
             "minLength": 1,
             "title": "Label"
+          },
+          "credentials": {
+            "additionalProperties": {
+              "type": "string",
+              "format": "password",
+              "writeOnly": true
+            },
+            "type": "object",
+            "maxProperties": 10,
+            "title": "Credentials"
           }
         },
         "additionalProperties": false,
@@ -2553,6 +2789,26 @@
         ],
         "title": "CreatedOwner"
       },
+      "CredentialsEdit": {
+        "properties": {
+          "credentials": {
+            "additionalProperties": {
+              "type": "string",
+              "format": "password",
+              "writeOnly": true
+            },
+            "type": "object",
+            "maxProperties": 10,
+            "title": "Credentials"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "credentials"
+        ],
+        "title": "CredentialsEdit"
+      },
       "Decision": {
         "properties": {
           "status": {
@@ -2576,6 +2832,22 @@
           "status"
         ],
         "title": "Decision"
+      },
+      "Destination": {
+        "properties": {
+          "host": {
+            "type": "string",
+            "maxLength": 253,
+            "minLength": 1,
+            "title": "Host"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "host"
+        ],
+        "title": "Destination"
       },
       "DraftCreate": {
         "properties": {

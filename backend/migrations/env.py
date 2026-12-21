@@ -3,6 +3,7 @@ from alembic import context
 import flowcraft.ai.models  # noqa: F401
 import flowcraft.approvals.models  # noqa: F401
 import flowcraft.artifacts.storage  # noqa: F401
+import flowcraft.connectors.destinations  # noqa: F401
 import flowcraft.connectors.models  # noqa: F401
 from flowcraft.core.config import Settings
 from flowcraft.db.session import database_sessions

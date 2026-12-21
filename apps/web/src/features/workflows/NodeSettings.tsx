@@ -135,17 +135,13 @@ export function NodeSettings({ graph, node, operation, operations, editable, onC
   const references = upstreamOutputs(graph, node.id, operations);
   const credential = operation?.credential_type;
   const needsCredential = credential && (node.type !== "http_request" || node.config.auth !== "none");
-  const oauth = credential === "google" || credential === "microsoft";
+  const savedCredential = needsCredential && typeof credential === "string";
   return <div className="node-config">
     <h3>{operation?.label ?? fieldLabel(node.type)}</h3>
     <p className="node-id">{node.id}</p>
-    {oauth && <ConnectionSelect workspacePath={workspacePath} provider={credential} value={node.connection_id ?? ""}
+    {savedCredential && <ConnectionSelect workspacePath={workspacePath} provider={credential} value={node.connection_id ?? ""}
       editable={editable} onChange={(value) => onChange({ ...node, connection_id: value || null })} />}
-    {needsCredential && !oauth && <label>Connection ID
-      <input value={node.connection_id ?? ""} readOnly={!editable} onChange={(event) => {
-        onChange({ ...node, connection_id: event.target.value || null });
-      }} />
-    </label>}
+
     {signingField}
     {node.type === "approval" && <ReviewerPicker workspacePath={workspacePath} value={node.config.reviewer_user_ids}
       editable={editable} onChange={(value) => onChange({ ...node, config: { ...node.config, reviewer_user_ids: value } })} />}
@@ -158,7 +154,7 @@ export function NodeSettings({ graph, node, operation, operations, editable, onC
         else config[name] = value;
         onChange({ ...node, config });
       }} />
-      {editable && oauth && node.connection_id && operation?.resource_pickers[name] && mappedValue(node.config[name]) === undefined &&
+      {editable && savedCredential && node.connection_id && operation?.resource_pickers[name] && mappedValue(node.config[name]) === undefined &&
         <ResourcePicker workspacePath={workspacePath} node={node} field={name} resource={operation.resource_pickers[name]}
           onChange={(value) => onChange({ ...node, config: { ...node.config, [name]: value } })} />}
     </div>)}

@@ -6,7 +6,7 @@ from temporalio import activity
 
 from flowcraft.api.errors import ApiError
 from flowcraft.approvals.models import Approval
-from flowcraft.connectors.service import OAUTH_KINDS
+from flowcraft.connectors.service import CONNECTOR_KINDS
 from flowcraft.core.config import Settings
 from flowcraft.orchestration.control_logic import CONTROL_TYPES, graph_paths, reachable
 from flowcraft.orchestration.models import NodeRun, Run, utcnow
@@ -71,7 +71,7 @@ class RunActivities:
                         branch_members.update(reachable(target, successors, stop=join) & ancestors)
             for node in graph.nodes:
                 operation = OPERATIONS[(node.type, node.version, node.operation)]
-                connector = operation.credential in OAUTH_KINDS
+                connector = operation.credential in CONNECTOR_KINDS
                 handler = "flowcraft.step"
                 if connector:
                     handler = "flowcraft.connector"
@@ -89,7 +89,9 @@ class RunActivities:
                             if edge.target == node.id
                         ],
                         timeout_seconds=operation.timeout_seconds,
-                        attempts=max(2, operation.retry_attempts)
+                        attempts=max(
+                            2, operation.retry_attempts, 3 if node.type == "http_request" else 1
+                        )
                         if connector
                         else operation.retry_attempts,
                         handler=handler,

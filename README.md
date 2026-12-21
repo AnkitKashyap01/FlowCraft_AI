@@ -38,3 +38,5 @@ Connect dedicated test accounts using the [Google Workspace](docs/connectors/goo
 The [control and approval runbook](docs/runbooks/controls-and-approvals.md) covers waits, reusable child workflows, JavaScript transformations and approval routing.
 
 See the [AI builder runbook](docs/runbooks/ai-builder.md) to configure a provider or use the deterministic fixture.
+
+See [additional connector setup](docs/connectors/additional-services.md) for Slack, Notion, GitHub, Jira, Trello, Discord, HTTP and SMTP.
