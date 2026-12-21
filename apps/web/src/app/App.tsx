@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { ApiError, api } from "./api";
 import type { Member, Role, Session, Workspace } from "./api";
+import { WorkflowPanel } from "../features/workflows/WorkflowPanel";
 
 const roles: Role[] = ["viewer", "editor", "owner"];
 const workspacePath = (id: string) => "/workspaces/" + encodeURIComponent(id);
@@ -111,7 +112,7 @@ function WorkspaceHome({ session }: { session: Session }) {
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
-  return <main className="page">
+  return <main className="page workspace-page">
     <h1>Workspaces</h1>
     {error && <p className="notice" role="alert">{error}</p>}
     {loading && <p role="status">Loading workspaces…</p>}
@@ -126,6 +127,7 @@ function WorkspaceHome({ session }: { session: Session }) {
         <div className="section-heading"><h2>{selected.name}</h2><span className="role">{selected.role}</span></div>
         {selected.role === "owner" && <Members key={selected.id} session={session} workspace={selected} />}
       </section>
+      <WorkflowPanel key={selected.id} session={session} workspace={selected} />
     </>}
   </main>;
 }
