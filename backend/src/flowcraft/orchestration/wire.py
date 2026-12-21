@@ -8,6 +8,8 @@ class PlannedStep:
     incoming: list[tuple[str, str]]
     timeout_seconds: int
     attempts: int
+    handler: str = "flowcraft.step"
+    queue: str | None = None
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,7 @@ class StepRequest:
 class StepOutcome:
     port: str | None
     aborted: bool = False
+    review_required: bool = False
 
 
 @dataclass(frozen=True)

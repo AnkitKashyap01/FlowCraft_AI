@@ -150,7 +150,7 @@ def start_run(
     revision = workflow.revision
     if data.mode == "draft":
         require_revision(workflow, data.expected_revision)
-        report = validate_workflow(db, workflow)
+        report = validate_workflow(db, workflow, principal.user.id)
         if not report.ready:
             raise ApiError(422, "workflow_needs_setup", report.requirements[0].message)
     else:

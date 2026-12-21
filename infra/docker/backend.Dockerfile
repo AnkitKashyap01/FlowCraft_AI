@@ -9,4 +9,4 @@ COPY backend/ ./
 RUN uv sync --locked --no-dev
 RUN useradd --system --uid 10001 flowcraft && install -d -o flowcraft /var/lib/flowcraft/artifacts
 USER flowcraft
-CMD ["uvicorn", "flowcraft.api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "flowcraft.api.main:create_app", "--factory", "--no-access-log", "--host", "0.0.0.0", "--port", "8000"]
