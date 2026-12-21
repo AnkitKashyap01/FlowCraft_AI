@@ -1,0 +1,10 @@
+{
+  "name": "flowcraft-ai",
+  "private": true,
+  "packageManager": "pnpm@10.28.2",
+  "scripts": {
+    "build": "pnpm --filter @flowcraft/web build",
+    "test": "pnpm --filter @flowcraft/web test",
+    "openapi:types": "pnpm --filter @flowcraft/web openapi:types"
+  }
+}
