@@ -26,7 +26,7 @@ def run_for(db: Session, run_id: str, *, workspace_id: str | None = None, lock=F
     if workspace_id:
         query = query.where(Run.workspace_id == workspace_id)
     if lock:
-        query = query.with_for_update()
+        query = query.with_for_update().execution_options(populate_existing=True)
     run = db.scalar(query)
     if run is None:
         raise ApiError(404, "run_not_found", "Workflow run not found.")

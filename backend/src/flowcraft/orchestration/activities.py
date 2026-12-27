@@ -10,7 +10,13 @@ from flowcraft.connectors.service import CONNECTOR_KINDS
 from flowcraft.core.config import Settings
 from flowcraft.orchestration.control_logic import CONTROL_TYPES, graph_paths, reachable
 from flowcraft.orchestration.models import NodeRun, Run, utcnow
-from flowcraft.orchestration.store import TERMINAL, authorize_run, record_event, run_for
+from flowcraft.orchestration.store import (
+    TERMINAL,
+    authorize_run,
+    record_event,
+    run_for,
+    utc_timestamp,
+)
 from flowcraft.orchestration.wire import FinishRequest, Plan, PlannedStep, StepOutcome, StepRequest
 from flowcraft.workflows.catalog import OPERATIONS
 from flowcraft.workflows.schemas import Graph
@@ -57,7 +63,20 @@ class RunActivities:
             if run.status != "running":
                 run.status = "running"
                 run.started_at = utcnow()
-                record_event(db, run, "run_started")
+                delay = max(
+                    0,
+                    round((run.started_at - utc_timestamp(run.created_at)).total_seconds() * 1000),
+                )
+                record_event(db, run, "run_started", queue_delay_ms=delay)
+                log.info(
+                    "Workflow run started",
+                    extra={
+                        "workspace_id": run.workspace_id,
+                        "workflow_id": run.workflow_id,
+                        "run_id": run.id,
+                        "queue_delay_ms": delay,
+                    },
+                )
             graph = Graph.model_validate(run.snapshot)
             steps = []
             successors, predecessors = graph_paths(graph)
@@ -206,3 +225,13 @@ class RunActivities:
                     .values(status="canceled", decided_at=run.finished_at)
                 )
             record_event(db, run, "run_" + run.status, error=run.error)
+            log.info(
+                "Workflow run settled",
+                extra={
+                    "workspace_id": run.workspace_id,
+                    "workflow_id": run.workflow_id,
+                    "run_id": run.id,
+                    "node_status": run.status,
+                    "error_code": request.code,
+                },
+            )

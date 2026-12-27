@@ -1,3 +1,5 @@
+import logging
+
 import httpx
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -28,6 +30,8 @@ from flowcraft.orchestration.wire import StepOutcome, StepRequest
 from flowcraft.workflows.catalog import OPERATIONS
 from flowcraft.workflows.mapping import MappingError, resolve_inputs
 from flowcraft.workflows.schemas import Graph, Node
+
+log = logging.getLogger(__name__)
 
 
 def fault(code: str, message: str) -> dict:
@@ -162,6 +166,22 @@ class ConnectorActivities:
                         )
                 output = spec.output.model_validate(result).model_dump(mode="json")
             except ProviderError as error:
+                if error.code == "provider_throttled":
+                    locked = run_for(db, request.run_id, lock=True)
+                    record_event(
+                        db, locked, "provider_throttled", node_id=request.node_id, provider=kind
+                    )
+                    db.commit()
+                    log.warning(
+                        "Provider throttled the request",
+                        extra={
+                            "workflow_id": run.workflow_id,
+                            "run_id": run.id,
+                            "node_id": request.node_id,
+                            "provider": kind,
+                            "operation": spec.name,
+                        },
+                    )
                 if (
                     error.retryable
                     and not writes

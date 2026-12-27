@@ -33,6 +33,18 @@ def references(value, path: tuple[str, ...] = ()) -> Iterator[tuple[tuple[str, .
             yield from references(item, (*path, str(index)))
 
 
+def schema_references(value):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in {"$ref", "$dynamicRef", "$recursiveRef"}:
+                yield item
+            else:
+                yield from schema_references(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from schema_references(item)
+
+
 def config_issues(node: Node, operation: Operation) -> Iterator[Requirement]:
     try:
         operation.mapped_config.model_validate(node.config)
@@ -84,8 +96,8 @@ def config_issues(node: Node, operation: Operation) -> Iterator[Requirement]:
     if node.type == "ai_agent" and isinstance(schema := config.get("output_schema"), dict):
         try:
             if any(
-                not isinstance(item.get("$ref"), str) or not item["$ref"].startswith("#/")
-                for _, item in references(schema)
+                not isinstance(item, str) or not item.startswith("#/")
+                for item in schema_references(schema)
             ):
                 raise SchemaError("Only local schema references are supported.")
             Draft202012Validator.check_schema(schema)

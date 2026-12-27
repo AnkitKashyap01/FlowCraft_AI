@@ -209,11 +209,19 @@ class HTTPAdapter:
         payload = None if config.get("body") is None else json.dumps(config["body"]).encode()
         if payload is not None:
             headers.setdefault("Content-Type", "application/json")
-        secret_values = list(auth_headers.values()) + [
-            value
-            for key, value in self.credentials.items()
-            if key in {"token", "password", "api_key", "client_secret"}
-        ]
+        secret_values = (
+            list(auth_headers.values())
+            + [
+                value.split(" ", 1)[1]
+                for value in auth_headers.values()
+                if value.startswith(("Bearer ", "Basic "))
+            ]
+            + [
+                value
+                for key, value in self.credentials.items()
+                if key in {"token", "password", "api_key", "client_secret"}
+            ]
+        )
         for _ in range(5):
             status, result_headers, body = send_pinned(
                 method, parsed, host, port, {**headers, **auth_headers}, payload

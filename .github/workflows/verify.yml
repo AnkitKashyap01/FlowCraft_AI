@@ -37,6 +37,13 @@ jobs:
         env:
           PLAYWRIGHT_AI_FIXTURE: "1"
         run: pnpm --filter @flowcraft/web test:e2e
+      - name: Verify restoring the application database
+        run: |
+          docker compose exec -T postgres pg_dump -U flowcraft -n public -Fc -f /tmp/flowcraft.dump flowcraft
+          docker compose exec -T postgres createdb -U flowcraft flowcraft_restore
+          docker compose exec -T postgres psql -U flowcraft -d flowcraft_restore -v ON_ERROR_STOP=1 -c "DROP SCHEMA public"
+          docker compose exec -T postgres pg_restore -U flowcraft --exit-on-error --no-owner -d flowcraft_restore /tmp/flowcraft.dump
+          docker compose exec -T postgres psql -U flowcraft -d flowcraft_restore -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM workflow_versions'
       - name: Diagnose startup failures
         if: failure()
         run: docker compose ps

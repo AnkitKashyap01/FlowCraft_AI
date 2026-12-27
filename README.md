@@ -40,3 +40,5 @@ The [control and approval runbook](docs/runbooks/controls-and-approvals.md) cove
 See the [AI builder runbook](docs/runbooks/ai-builder.md) to configure a provider or use the deterministic fixture.
 
 See [additional connector setup](docs/connectors/additional-services.md) for Slack, Notion, GitHub, Jira, Trello, Discord, HTTP and SMTP.
+
+Use the [operations runbook](docs/runbooks/operations.md) for representative workflows, recovery, backups and credential rotation.
