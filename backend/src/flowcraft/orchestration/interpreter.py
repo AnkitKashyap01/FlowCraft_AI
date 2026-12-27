@@ -1,5 +1,5 @@
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
@@ -13,6 +13,13 @@ DB_RETRIES = RetryPolicy(maximum_attempts=5)
 
 @workflow.defn(name="flowcraft.graph.v1")
 class Interpreter:
+    def __init__(self):
+        self.approvals: set[str] = set()
+
+    @workflow.signal
+    def approval_decision(self, approval_id: str) -> None:
+        self.approvals.add(approval_id)
+
     @workflow.run
     async def run(self, run_id: str) -> None:
         try:
@@ -43,7 +50,8 @@ class Interpreter:
                 step
                 for step in pending.values()
                 if all(source in outcomes for source, _ in step.incoming)
-            ][:8]
+                and (not step.join_split or step.join_split in outcomes)
+            ][: plan.max_concurrency]
             if not ready:
                 return FinishRequest(run_id, "failed", "invalid_execution_plan")
             results = await asyncio.gather(
@@ -56,7 +64,11 @@ class Interpreter:
                     return FinishRequest(run_id, "canceled")
                 outcomes[step.node_id] = outcome
                 pending.pop(step.node_id)
-                if outcome.port == "error" and (step.node_id, "error") not in outgoing:
+                if (
+                    outcome.port == "error"
+                    and (step.node_id, "error") not in outgoing
+                    and not step.branch_member
+                ):
                     unhandled = True
         return (
             FinishRequest(run_id, "failed", "node_failed")
@@ -71,9 +83,14 @@ class Interpreter:
         outcomes: dict[str, StepOutcome],
         force_skip: bool,
     ) -> StepOutcome:
-        parents = [source for source, port in step.incoming if outcomes[source].port == port]
+        parents = [
+            source
+            for source, port in step.incoming
+            if outcomes[source].port == port or port in outcomes[source].routes
+        ]
+        join_activated = step.join_split and bool(outcomes[step.join_split].routes)
         request = StepRequest(run_id, step.node_id, list(dict.fromkeys(parents)))
-        if force_skip or (step.incoming and not parents):
+        if force_skip or (step.incoming and not parents and not join_activated):
             await workflow.execute_activity(
                 "flowcraft.skip",
                 request,
@@ -81,7 +98,7 @@ class Interpreter:
                 retry_policy=DB_RETRIES,
             )
             return StepOutcome(None)
-        return await workflow.execute_activity(
+        outcome = await workflow.execute_activity(
             step.handler,
             request,
             task_queue=step.queue,
@@ -90,6 +107,45 @@ class Interpreter:
             start_to_close_timeout=timedelta(seconds=step.timeout_seconds),
             retry_policy=RetryPolicy(maximum_attempts=step.attempts),
         )
+
+        while outcome.resume_at or outcome.child_ids:
+            if outcome.child_ids:
+                for index in range(0, len(outcome.child_ids), outcome.concurrency):
+                    await asyncio.gather(
+                        *(
+                            workflow.execute_child_workflow(
+                                Interpreter.run,
+                                child_id,
+                                id="flowcraft:" + child_id,
+                                parent_close_policy=workflow.ParentClosePolicy.REQUEST_CANCEL,
+                            )
+                            for child_id in outcome.child_ids[index : index + outcome.concurrency]
+                        ),
+                        return_exceptions=True,
+                    )
+            else:
+                until = datetime.fromisoformat(outcome.resume_at)
+                duration = max(timedelta(milliseconds=250), until - workflow.now())
+                if outcome.approval_id:
+                    approval_id = outcome.approval_id
+                    try:
+                        await workflow.wait_condition(
+                            lambda required=approval_id: required in self.approvals,
+                            timeout=duration,
+                        )
+                    except TimeoutError:
+                        pass
+                    self.approvals.discard(approval_id)
+                else:
+                    await workflow.sleep(duration)
+            outcome = await workflow.execute_activity(
+                "flowcraft.resume",
+                request,
+                result_type=StepOutcome,
+                start_to_close_timeout=DB_TIMEOUT,
+                retry_policy=DB_RETRIES,
+            )
+        return outcome
 
     @staticmethod
     async def finish(finish: FinishRequest) -> None:

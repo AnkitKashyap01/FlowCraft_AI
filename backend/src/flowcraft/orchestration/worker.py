@@ -8,6 +8,7 @@ from flowcraft.connectors.activities import ConnectorActivities
 from flowcraft.core.config import Settings
 from flowcraft.db.session import database_sessions
 from flowcraft.orchestration.activities import RunActivities
+from flowcraft.orchestration.controls import ControlActivities
 from flowcraft.orchestration.interpreter import Interpreter
 from flowcraft.orchestration.relay import relay
 from flowcraft.orchestration.startup import wait_for_work
@@ -21,6 +22,7 @@ async def run_worker(settings: Settings, pool: str) -> None:
     client = await Client.connect(settings.temporal_address, namespace=settings.temporal_namespace)
     sessions = database_sessions(settings)
     handlers = RunActivities(sessions, settings)
+    controls = ControlActivities(sessions, settings)
     try:
         with ThreadPoolExecutor(max_workers=8) as executor:
             if pool == "connectors":
@@ -37,7 +39,14 @@ async def run_worker(settings: Settings, pool: str) -> None:
                 client,
                 task_queue=settings.temporal_workflow_queue,
                 workflows=[Interpreter],
-                activities=[handlers.plan, handlers.step, handlers.skip, handlers.finish],
+                activities=[
+                    handlers.plan,
+                    handlers.step,
+                    handlers.skip,
+                    handlers.finish,
+                    controls.execute,
+                    controls.resume,
+                ],
                 activity_executor=executor,
                 max_concurrent_activities=8,
             )

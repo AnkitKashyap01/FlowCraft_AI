@@ -26,6 +26,7 @@ class Delivery:
     run_id: str
     lease: str
     attempts: int
+    event_key: str
 
 
 def claim(sessions: sessionmaker) -> list[Delivery]:
@@ -43,7 +44,9 @@ def claim(sessions: sessionmaker) -> list[Delivery]:
             row.attempts += 1
             row.lease = new_id()
             row.available_at = now + timedelta(seconds=60)
-            claimed.append(Delivery(row.id, row.kind, row.run_id, row.lease, row.attempts))
+            claimed.append(
+                Delivery(row.id, row.kind, row.run_id, row.lease, row.attempts, row.event_key)
+            )
         return claimed
 
 
@@ -87,6 +90,11 @@ async def deliver(
                     )
             elif event.kind == "run_cancel":
                 await client.get_workflow_handle(workflow_id).cancel()
+            elif event.kind == "approval_decision":
+                if not await asyncio.to_thread(is_terminal, sessions, event.run_id):
+                    await client.get_workflow_handle(workflow_id).signal(
+                        Interpreter.approval_decision, event.event_key
+                    )
             else:
                 raise RuntimeError("Unknown outbox event type")
         success = True

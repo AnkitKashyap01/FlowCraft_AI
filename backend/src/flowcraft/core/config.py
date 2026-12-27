@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     microsoft_oauth_client_secret: SecretStr | None = None
     microsoft_oauth_tenant_id: str | None = None
     log_level: str = "INFO"
+    max_graph_nodes: int = Field(default=100, ge=1, le=100)
+    max_loop_items: int = Field(default=1000, ge=1, le=1000)
+    max_concurrent_branches: int = Field(default=8, ge=1, le=8)
+    max_approval_seconds: int = Field(default=86400, ge=1, le=86400)
 
     @property
     def secure_cookies(self) -> bool:

@@ -6,6 +6,7 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from flowcraft.api.errors import ApiError
+from flowcraft.approvals.service import guard_write
 from flowcraft.artifacts.storage import ArtifactStore
 from flowcraft.connectors.http import ProviderError
 from flowcraft.connectors.service import access_token, adapter_for, binding_check, connection_for
@@ -78,6 +79,8 @@ class ConnectorActivities:
                 config = spec.config.model_validate(
                     resolve_inputs(node.config, incoming, results)
                 ).model_dump(mode="json")
+                if writes:
+                    guard_write(db, run, node.id, config)
                 connection = connection_for(db, run.workspace_id, node.connection_id, lock=True)
                 token = access_token(self.settings, connection)
             except (ValidationError, MappingError):

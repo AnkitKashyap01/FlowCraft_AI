@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -10,11 +10,14 @@ class PlannedStep:
     attempts: int
     handler: str = "flowcraft.step"
     queue: str | None = None
+    join_split: str | None = None
+    branch_member: bool = False
 
 
 @dataclass(frozen=True)
 class Plan:
     steps: list[PlannedStep]
+    max_concurrency: int = 8
 
 
 @dataclass(frozen=True)
@@ -29,6 +32,11 @@ class StepOutcome:
     port: str | None
     aborted: bool = False
     review_required: bool = False
+    routes: list[str] = field(default_factory=list)
+    resume_at: str | None = None
+    approval_id: str | None = None
+    child_ids: list[str] = field(default_factory=list)
+    concurrency: int = 1
 
 
 @dataclass(frozen=True)
