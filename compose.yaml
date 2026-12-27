@@ -1,0 +1,132 @@
+x-backend: &backend
+  image: flowcraft-backend:local
+  build:
+    context: .
+    dockerfile: infra/docker/backend.Dockerfile
+  env_file: .env
+  environment:
+    FLOWCRAFT_DB_PASSWORD: ""
+    TEMPORAL_DB_PASSWORD: ""
+
+x-worker: &worker
+  <<: *backend
+  depends_on:
+    db-migrate:
+      condition: service_completed_successfully
+    temporal-init:
+      condition: service_completed_successfully
+  volumes:
+    - artifacts:/var/lib/flowcraft/artifacts
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: flowcraft
+      POSTGRES_USER: flowcraft
+      POSTGRES_PASSWORD: ${FLOWCRAFT_DB_PASSWORD:?Run python scripts/bootstrap.py}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flowcraft -d flowcraft"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  postgres-temporal:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: ${TEMPORAL_DB_PASSWORD:?Run python scripts/bootstrap.py}
+    volumes:
+      - temporal-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temporal"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  temporal:
+    image: temporalio/auto-setup:1.29.1
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD:?Run python scripts/bootstrap.py}
+      POSTGRES_SEEDS: postgres-temporal
+      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/flowcraft.yaml
+      SKIP_DEFAULT_NAMESPACE_CREATION: "true"
+    volumes:
+      - ./infra/temporal/dynamic-config.yaml:/etc/temporal/config/dynamicconfig/flowcraft.yaml:ro
+    depends_on:
+      postgres-temporal:
+        condition: service_healthy
+
+  db-migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  temporal-init:
+    <<: *backend
+    command: ["flowcraft", "temporal-init"]
+    depends_on:
+      temporal:
+        condition: service_started
+
+  api:
+    <<: *worker
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz',timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000/api/v1}
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  worker-workflow:
+    <<: *worker
+    command: ["flowcraft", "worker", "workflow"]
+
+  worker-connectors:
+    <<: *worker
+    command: ["flowcraft", "worker", "connectors"]
+
+  worker-ai:
+    <<: *worker
+    command: ["flowcraft", "worker", "ai"]
+
+  code-runner:
+    build:
+      context: .
+      dockerfile: infra/docker/code-runner.Dockerfile
+    read_only: true
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 32
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    networks: ["runner"]
+
+networks:
+  runner:
+    internal: true
+
+volumes:
+  postgres:
+  temporal-postgres:
+  artifacts:
