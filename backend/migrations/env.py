@@ -1,8 +1,8 @@
 from alembic import context
 
 from flowcraft.core.config import Settings
-from flowcraft.db.models import Base
 from flowcraft.db.session import database_sessions
+from flowcraft.workflows.models import Base
 
 settings = Settings()
 

@@ -1,6 +1,6 @@
 # FlowCraft AI
 
-FlowCraft AI is a local-first visual workflow automation project. The application starts with workspace registration, sign-in and role management.
+FlowCraft AI is a local-first visual workflow automation project. Sign in to a workspace to build, validate and publish a workflow from the React Flow canvas.
 
 ## Local startup
 

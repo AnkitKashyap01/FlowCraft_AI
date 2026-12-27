@@ -10,6 +10,7 @@
     "openapi:types": "openapi-typescript src/generated/openapi.json -o src/generated/api.ts"
   },
   "dependencies": {
+    "@xyflow/react": "12.10.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

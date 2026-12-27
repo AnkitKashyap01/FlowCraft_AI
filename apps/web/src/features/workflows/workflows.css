@@ -1,0 +1,66 @@
+.workspace-page { width: min(1370px, 100%); }
+.workflow-section, .workflow-editor { margin-top: 20px; }
+.workflow-create { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 16px 0; }
+.workflow-create label { flex: 1 1 190px; max-width: 400px; }
+.workflow-list, .wire-list, .validation-results ul, .version-history ul { list-style: none; margin: 0; padding: 0; }
+.workflow-list li, .wire-list li, .version-history li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 8px 0; border-bottom: 1px solid #e1e5ec;
+}
+.workflow-list li:last-child, .wire-list li:last-child { border-bottom: 0; }
+.workflow-list li > span, .editor-header p { color: #525e77; font-size: 14px; }
+.editor-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.editor-header p { margin: 3px 0 0; }
+.editor-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.workflow-editor .back-button { margin: -9px 0 10px -16px; }
+.editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(235px, 290px); gap: 16px; }
+.editor-main { min-width: 0; }
+.node-toolbar, .wire-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 10px; }
+.node-toolbar label { flex: 1 1 240px; }
+.wire-form label { flex: 1 1 120px; min-width: 0; }
+.workflow-canvas {
+  height: 480px; min-height: 330px; background: #f8f9fd; border: 1px solid #dce0ef;
+  border-radius: 12px; overflow: hidden;
+}
+.flow-node {
+  min-width: 162px; color: #222c43; background: #fff; border: 1px solid #bcc3d9;
+  border-radius: 9px; padding: 10px 12px; box-shadow: 0 2px 6px #20294017;
+}
+.flow-node.selected { outline: 2px solid #7468de; outline-offset: 2px; }
+.flow-node > strong, .flow-node > span, .flow-node > small { display: block; }
+.flow-node > span { color: #525e77; font-size: 12px; }
+.flow-node > small { color: #875713; font-size: 11px; margin-top: 5px; }
+.node-ports { margin-top: 4px; }
+.node-port { position: relative; text-align: right; font-size: 11px; min-height: 18px; }
+.node-port .react-flow__handle-right { right: -13px; }
+.flow-node .react-flow__handle { background: #4e40b8; border-color: #fff; width: 8px; height: 8px; }
+.editor-settings {
+  border: 1px solid #dce0ef; border-radius: 12px; background: #fafbfe;
+  padding: 14px; display: grid; align-content: start; gap: 14px; min-width: 0;
+}
+.node-config { display: grid; gap: 9px; }
+.node-config h3, .node-id { margin: 0; }
+.node-id { font: 12px ui-monospace, monospace; color: #505d77; overflow-wrap: anywhere; }
+.node-field { min-width: 0; }
+.node-field .mapping-toggle { font-size: 12px; padding: 2px 0; }
+.node-config textarea {
+  background: #fff; border: 1px solid #c9cfdf; border-radius: 8px;
+  color: inherit; padding: 8px; width: 100%; resize: vertical;
+  font: 12px ui-monospace, monospace;
+}
+.node-config textarea[aria-invalid=true] { border-color: #a34155; }
+.node-config small { color: #8d253a; }
+.wiring { margin-top: 12px; border: 1px solid #dce0ef; padding: 10px 12px; border-radius: 9px; }
+.wiring summary { cursor: pointer; font-weight: 650; }
+.wiring[open] summary { margin-bottom: 10px; }
+.wiring p { font-size: 14px; margin: 0; }
+.workflow-notice { padding: 10px 14px; color: #215842; background: #e9f6ef; border-radius: 8px; }
+.validation-results, .version-history { margin-top: 20px; }
+.validation-results li { padding: 4px 0; font-size: 14px; }
+.validation-results li button { padding-left: 0; }
+.version-history { margin-bottom: 20px; }
+.version-history code { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .workflow-canvas { height: 380px; }
+}
