@@ -142,6 +142,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/workflows/error-handlers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Error Handlers */
+        get: operations["list_error_handlers_api_v1_workspaces__workspace_id__workflows_error_handlers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/workflows": {
         parameters: {
             query?: never;
@@ -309,6 +326,23 @@ export interface paths {
         get: operations["inspect_run_api_v1_workspaces__workspace_id__runs__run_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/runs/{run_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Run */
+        post: operations["retry_run_api_v1_workspaces__workspace_id__runs__run_id__retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -624,6 +658,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/ai/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Model Status */
+        get: operations["model_status_api_v1_workspaces__workspace_id__ai_model_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/ai/generate": {
         parameters: {
             query?: never;
@@ -723,6 +774,24 @@ export interface components {
             note: string | null;
             /** Decided At */
             decided_at: string | null;
+        };
+        /** CanvasNote */
+        CanvasNote: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /**
+             * Color
+             * @default amber
+             * @enum {string}
+             */
+            color: "amber" | "mint" | "blue" | "rose";
         };
         /** ConnectionCreate */
         ConnectionCreate: {
@@ -873,6 +942,15 @@ export interface components {
             layout?: {
                 [key: string]: components["schemas"]["Position"];
             };
+            /** Pinned Data */
+            pinned_data?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Notes */
+            notes?: {
+                [key: string]: components["schemas"]["CanvasNote"];
+            };
+            settings?: components["schemas"]["WorkflowSettings"];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -916,10 +994,22 @@ export interface components {
             email: string;
             role: components["schemas"]["Role"];
         };
+        /** ModelStatus */
+        ModelStatus: {
+            /** Model */
+            model: string | null;
+        };
         /** Node */
         Node: {
             /** Id */
             id: string;
+            /** Display Name */
+            display_name?: string | null;
+            /**
+             * Disabled
+             * @default false
+             */
+            disabled: boolean;
             /** Type */
             type: string;
             /** Version */
@@ -950,6 +1040,18 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
+            input_data?: components["schemas"]["JsonValue"];
+            /**
+             * Input Recorded
+             * @default false
+             */
+            input_recorded: boolean;
+            /** Active Parents */
+            active_parents?: string[] | null;
+            /** Routes */
+            routes?: string[];
+            /** Agent Node Id */
+            agent_node_id?: string | null;
         };
         /** OAuthRedirect */
         OAuthRedirect: {
@@ -1061,6 +1163,17 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** RetryRun */
+        RetryRun: {
+            /**
+             * Revision
+             * @default original
+             * @enum {string}
+             */
+            revision: "original" | "current";
+            /** Expected Revision */
+            expected_revision?: number | null;
+        };
         /** Reviewer */
         Reviewer: {
             /** Id */
@@ -1084,6 +1197,8 @@ export interface components {
         RevisionProposal: {
             /** Expected Revision */
             expected_revision: number;
+            /** Name */
+            name?: string | null;
             graph: components["schemas"]["Graph"];
             /** Changed Node Ids */
             changed_node_ids: string[];
@@ -1127,8 +1242,25 @@ export interface components {
             error: {
                 [key: string]: unknown;
             } | null;
+            /** Target Node Id */
+            target_node_id?: string | null;
+            /** Retry Of Run Id */
+            retry_of_run_id?: string | null;
+            /** Replay Of Run Id */
+            replay_of_run_id?: string | null;
             /** Nodes */
             nodes: components["schemas"]["NodeRunView"][];
+            /**
+             * Replay Available
+             * @default false
+             */
+            replay_available: boolean;
+            replay_input?: components["schemas"]["JsonValue"];
+            /**
+             * Retry Available
+             * @default false
+             */
+            retry_available: boolean;
         };
         /** RunPage */
         RunPage: {
@@ -1168,6 +1300,12 @@ export interface components {
             error: {
                 [key: string]: unknown;
             } | null;
+            /** Target Node Id */
+            target_node_id?: string | null;
+            /** Retry Of Run Id */
+            retry_of_run_id?: string | null;
+            /** Replay Of Run Id */
+            replay_of_run_id?: string | null;
         };
         /** SessionView */
         SessionView: {
@@ -1213,6 +1351,10 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
             input?: components["schemas"]["JsonValue"];
+            /** Target Node Id */
+            target_node_id?: string | null;
+            /** Replay Of Run Id */
+            replay_of_run_id?: string | null;
         };
         /** TriggerUpdate */
         TriggerUpdate: {
@@ -1268,6 +1410,21 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** WorkflowSettings */
+        WorkflowSettings: {
+            /** Timezone */
+            timezone?: string | null;
+            /** Timeout Seconds */
+            timeout_seconds?: number | null;
+            /** Error Workflow Id */
+            error_workflow_id?: string | null;
+            /**
+             * Execution Data
+             * @default all
+             * @enum {string}
+             */
+            execution_data: "all" | "failed_only" | "none";
         };
         /** WorkflowSummary */
         WorkflowSummary: {
@@ -1591,6 +1748,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OperationView"][];
+                };
+            };
+        };
+    };
+    list_error_handlers_api_v1_workspaces__workspace_id__workflows_error_handlers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2023,6 +2211,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_run_api_v1_workspaces__workspace_id__runs__run_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryRun"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
                 };
             };
             /** @description Validation Error */
@@ -2723,6 +2947,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApprovalView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    model_status_api_v1_workspaces__workspace_id__ai_model_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelStatus"];
                 };
             };
             /** @description Validation Error */

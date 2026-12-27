@@ -82,6 +82,21 @@ def graph_paths(graph) -> tuple[dict, dict]:
     return successors, predecessors
 
 
+def test_pins(graph, mode: str) -> dict:
+    from flowcraft.workflows.catalog import OPERATIONS
+
+    if mode not in {"draft", "retry"}:
+        return {}
+    return {
+        node.id: graph.pinned_data[node.id]
+        for node in graph.nodes
+        if node.id in graph.pinned_data
+        and not node.disabled
+        and (operation := OPERATIONS.get((node.type, node.version, node.operation)))
+        and "main" in operation.output_ports(node)
+    }
+
+
 def code_transform(settings: Settings, config: dict):
     if not settings.code_runner_token:
         raise ApiError(503, "code_runner_needs_setup", "Configure the Code runner token.")

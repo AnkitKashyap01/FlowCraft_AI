@@ -2,12 +2,12 @@ from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 from croniter import croniter
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from flowcraft.api.errors import ApiError
 from flowcraft.connectors.models import Connection
-from flowcraft.orchestration.models import OutboxEvent, Run, RunEvent, Trigger, utcnow
+from flowcraft.orchestration.models import NodeRun, OutboxEvent, Run, RunEvent, Trigger, utcnow
 from flowcraft.workflows.models import Workflow, WorkflowVersion
 from flowcraft.workflows.operation import Operation
 from flowcraft.workflows.schemas import Graph, Node, Requirement
@@ -26,6 +26,16 @@ def run_for(db: Session, run_id: str, *, workspace_id: str | None = None, lock=F
     if workspace_id:
         query = query.where(Run.workspace_id == workspace_id)
     if lock:
+        if db.get_bind().dialect.name == "sqlite":
+            # SQLite ignores SELECT FOR UPDATE. Acquire its write lock before reading the event counter.
+            acquire = update(Run).where(Run.id == run_id)
+            if workspace_id:
+                acquire = acquire.where(Run.workspace_id == workspace_id)
+            db.execute(
+                acquire.values(last_event=Run.last_event).execution_options(
+                    synchronize_session=False
+                )
+            )
         query = query.with_for_update().execution_options(populate_existing=True)
     run = db.scalar(query)
     if run is None:
@@ -45,8 +55,11 @@ def append_outbox(db: Session, run: Run, kind: str, *, event_key: str = "") -> N
 
 
 def trigger_node(graph: dict) -> Node:
-    for node in Graph.model_validate(graph).nodes:
+    parsed = Graph.model_validate(graph)
+    for node in parsed.nodes:
         if node.type in {"manual_trigger", "schedule_trigger", "webhook_trigger"}:
+            if node.type == "schedule_trigger" and parsed.settings.timezone:
+                node.config["timezone"] = parsed.settings.timezone
             return node
     raise ApiError(422, "trigger_required", "Add a supported trigger to the workflow.")
 
@@ -142,6 +155,9 @@ def enqueue_run(
     skipped=False,
     parent_run_id: str | None = None,
     dispatch: bool = True,
+    target_node_id: str | None = None,
+    retry_of_run_id: str | None = None,
+    replay_of_run_id: str | None = None,
 ) -> Run:
     node = trigger_node(graph)
     run = Run(
@@ -157,6 +173,9 @@ def enqueue_run(
         input_data=input_data,
         trigger_kind=node.type,
         trigger_node_id=node.id,
+        target_node_id=target_node_id,
+        retry_of_run_id=retry_of_run_id,
+        replay_of_run_id=replay_of_run_id,
         dedup_key=dedup_key,
         status="skipped" if skipped else "queued",
         finished_at=utcnow() if skipped else None,
@@ -165,6 +184,7 @@ def enqueue_run(
     db.flush()
     if skipped:
         record_event(db, run, "run_skipped", reason="schedule_overlap")
+        apply_execution_data_policy(db, run)
     else:
         record_event(db, run, "run_queued", mode=mode)
         if dispatch:
@@ -178,6 +198,52 @@ def authorize_run(db: Session, run: Run) -> None:
         root = db.get_one(Run, root.parent_run_id)
     minimum = Role.OWNER if root.mode in {"schedule", "webhook"} else Role.EDITOR
     require_role(db, run.workspace_id, run.user_id, minimum)
+
+
+def error_handler_version(db: Session, workspace_id: str, workflow_id: str):
+    return db.execute(
+        select(Workflow, WorkflowVersion)
+        .join(Trigger, Trigger.workflow_id == Workflow.id)
+        .join(WorkflowVersion, WorkflowVersion.id == Trigger.version_id)
+        .where(
+            Workflow.id == workflow_id,
+            Workflow.workspace_id == workspace_id,
+            Workflow.archived.is_(False),
+            Trigger.kind == "manual_trigger",
+        )
+    ).one_or_none()
+
+
+def purge_execution_data(db: Session, root: Run) -> None:
+    pending = [root]
+    now = utcnow()
+    while pending:
+        run = pending.pop()
+        run.data_purged_at = now
+        run.input_data = None
+        for node in db.scalars(select(NodeRun).where(NodeRun.run_id == run.id)):
+            node.data = None
+            if node.inspection:
+                node.inspection = {
+                    key: value
+                    for key, value in node.inspection.items()
+                    if key in {"parents", "reused"}
+                }
+            if node.state and run.status in TERMINAL:
+                node.state = {key: value for key, value in node.state.items() if key == "routes"}
+        pending.extend(db.scalars(select(Run).where(Run.parent_run_id == run.id)))
+
+
+def apply_execution_data_policy(db: Session, run: Run) -> None:
+    if run.parent_run_id:
+        if db.get_one(Run, run.parent_run_id).data_purged_at:
+            purge_execution_data(db, run)
+        return
+    policy = Graph.model_validate(run.snapshot).settings.execution_data
+    if policy == "none" or (
+        policy == "failed_only" and run.status not in {"failed", "needs_review"}
+    ):
+        purge_execution_data(db, run)
 
 
 def dispatch_due_schedules(db: Session, *, now: datetime | None = None) -> list[str]:

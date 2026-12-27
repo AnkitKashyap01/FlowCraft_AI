@@ -1,5 +1,6 @@
 from collections import defaultdict, deque
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 
 from croniter import croniter
@@ -19,6 +20,24 @@ ERROR_SCHEMA = {
         "retryable": {"type": "boolean"},
     }
 }
+
+
+OutgoingEdges = dict[str, list[tuple[str, str]]]
+NodeSets = dict[str, set[str]]
+
+
+@dataclass
+class _ValidatedConnections:
+    predecessors: NodeSets
+    outgoing: OutgoingEdges
+    requirements: list[Requirement]
+
+
+@dataclass
+class _IncomingPaths:
+    ancestors: NodeSets
+    available: NodeSets
+    outgoing: OutgoingEdges
 
 
 def references(value, path: tuple[str, ...] = ()) -> Iterator[tuple[tuple[str, ...], dict]]:
@@ -222,8 +241,16 @@ def validate_graph(graph: Graph, check_binding: BindingCheck = binding_issues) -
             )
             continue
         operations[node.id] = operation
-        issues.extend(config_issues(node, operation))
-        issues.extend(check_binding(node, operation))
+        if node.disabled:
+            if operation.category != "connector" and node.type not in {"code", "set_fields"}:
+                issue("disable_unsupported", "Only ordinary actions can be disabled.", node.id)
+        else:
+            if node.type == "schedule_trigger" and graph.settings.timezone:
+                node = node.model_copy(
+                    update={"config": {**node.config, "timezone": graph.settings.timezone}}
+                )
+            issues.extend(config_issues(node, operation))
+            issues.extend(check_binding(node, operation))
 
     for node_id in graph.layout.keys() - nodes.keys():
         issue("unknown_layout_node", "Remove the position for the missing node.", node_id)
@@ -234,38 +261,90 @@ def validate_graph(graph: Graph, check_binding: BindingCheck = binding_issues) -
     if len(triggers) != 1:
         issue("trigger_count", "A workflow must have exactly one trigger.")
 
-    predecessors: dict[str, set[str]] = {node_id: set() for node_id in nodes}
-    outgoing: dict[str, list[tuple[str, str]]] = defaultdict(list)
-    seen = set()
-    for edge in graph.edges:
-        key = (edge.source, edge.port, edge.target)
-        if key in seen:
-            issue("duplicate_edge", "Remove the duplicate connection.", edge.source)
-            continue
-        seen.add(key)
-        if edge.source not in nodes or edge.target not in nodes:
-            issue(
-                "missing_edge_node",
-                "Both ends of a connection must reference existing nodes.",
-                edge.source,
-            )
-            continue
-        operation = operations.get(edge.source)
-        if operation is None or edge.port not in operation.output_ports(nodes[edge.source]):
-            issue("invalid_port", f"Output port {edge.port} is unavailable.", edge.source, "port")
-            continue
-        if edge.target in triggers:
-            issue("trigger_has_input", "A trigger cannot receive a connection.", edge.target)
-            continue
-        predecessors[edge.target].add(edge.source)
-        outgoing[edge.source].append((edge.port, edge.target))
-
+    connections = _validate_connections(graph, nodes, operations, triggers)
+    issues.extend(connections.requirements)
     try:
-        order = list(TopologicalSorter(predecessors).static_order())
+        order = list(TopologicalSorter(connections.predecessors).static_order())
     except CycleError:
         issue("cycle", "Remove the connections forming a cycle.")
         return ValidationReport(ready=False, requirements=issues)
 
+    reachable = _reachable_nodes(triggers, connections.outgoing)
+    for node_id in nodes.keys() - reachable:
+        issue("unreachable_node", "Connect this node to the trigger.", node_id)
+
+    paths = _find_incoming_paths(order, connections.predecessors, connections.outgoing)
+    for node_id, node in nodes.items():
+        if node.disabled:
+            if sum(edge.target == node_id for edge in graph.edges) != 1:
+                issue(
+                    "disabled_step_input",
+                    "A disabled step needs exactly one incoming connection.",
+                    node_id,
+                )
+            continue
+        issues.extend(_parallel_requirements(node, nodes, operations.get(node_id), paths))
+        if node_id in operations:
+            issues.extend(_mapping_requirements(node, nodes, operations, paths))
+
+    return ValidationReport(ready=not issues, requirements=issues)
+
+
+def _validate_connections(
+    graph: Graph, nodes: dict[str, Node], operations: dict[str, Operation], triggers: set[str]
+) -> _ValidatedConnections:
+    predecessors: dict[str, set[str]] = {node_id: set() for node_id in nodes}
+    outgoing: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    requirements: list[Requirement] = []
+    seen_edges: set[tuple[str, str, str]] = set()
+    for edge in graph.edges:
+        key = (edge.source, edge.port, edge.target)
+        if key in seen_edges:
+            requirements.append(
+                Requirement(
+                    code="duplicate_edge",
+                    message="Remove the duplicate connection.",
+                    node_id=edge.source,
+                )
+            )
+            continue
+        seen_edges.add(key)
+        if edge.source not in nodes or edge.target not in nodes:
+            requirements.append(
+                Requirement(
+                    code="missing_edge_node",
+                    message="Both ends of a connection must reference existing nodes.",
+                    node_id=edge.source,
+                )
+            )
+            continue
+        operation = operations.get(edge.source)
+        if operation is None or edge.port not in operation.output_ports(nodes[edge.source]):
+            requirements.append(
+                Requirement(
+                    code="invalid_port",
+                    message=f"Output port {edge.port} is unavailable.",
+                    node_id=edge.source,
+                    field="port",
+                )
+            )
+            continue
+        if edge.target in triggers:
+            requirements.append(
+                Requirement(
+                    code="trigger_has_input",
+                    message="A trigger cannot receive a connection.",
+                    node_id=edge.target,
+                )
+            )
+            continue
+        predecessors[edge.target].add(edge.source)
+        outgoing[edge.source].append((edge.port, edge.target))
+
+    return _ValidatedConnections(predecessors, outgoing, requirements)
+
+
+def _reachable_nodes(triggers: set[str], outgoing: OutgoingEdges) -> set[str]:
     reachable = set()
     pending = deque(triggers)
     while pending:
@@ -273,9 +352,12 @@ def validate_graph(graph: Graph, check_binding: BindingCheck = binding_issues) -
         if node_id not in reachable:
             reachable.add(node_id)
             pending.extend(target for _, target in outgoing[node_id])
-    for node_id in nodes.keys() - reachable:
-        issue("unreachable_node", "Connect this node to the trigger.", node_id)
+    return reachable
 
+
+def _find_incoming_paths(
+    order: list[str], predecessors: NodeSets, outgoing: OutgoingEdges
+) -> _IncomingPaths:
     ancestors: dict[str, set[str]] = {}
     available: dict[str, set[str]] = {}
     for node_id in order:
@@ -283,106 +365,122 @@ def validate_graph(graph: Graph, check_binding: BindingCheck = binding_issues) -
         ancestors[node_id] = set().union(*(ancestors[parent] | {parent} for parent in parents))
         parent_paths = [available[parent] | {parent} for parent in parents]
         available[node_id] = set.intersection(*parent_paths) if parent_paths else set()
+    return _IncomingPaths(ancestors, available, outgoing)
 
-    for node_id, node in nodes.items():
-        if node.type == "parallel_split":
-            join_id = node.config.get("join_node_id")
-            join = nodes.get(join_id) if isinstance(join_id, str) else None
-            if not join or join.type != "join" or join.config.get("split_node_id") != node_id:
-                issue(
-                    "split_join_pair",
-                    "Select a Join node paired with this split.",
-                    node_id,
-                    "join_node_id",
-                )
-            else:
-                for port in operations[node_id].output_ports(node) if node_id in operations else ():
-                    targets = [
-                        target for output_port, target in outgoing[node_id] if output_port == port
-                    ]
-                    if not targets or any(
-                        target != join.id and target not in ancestors[join.id] for target in targets
-                    ):
-                        issue(
-                            "branch_missing_join",
-                            f"Connect the {port} branch to the paired Join.",
-                            node_id,
-                            "branches",
-                        )
-        if node.type == "join":
-            split_id = node.config.get("split_node_id")
-            if (
-                not isinstance(split_id, str)
-                or split_id not in ancestors[node_id]
-                or (
-                    nodes[split_id].type != "parallel_split"
-                    or nodes[split_id].config.get("join_node_id") != node_id
-                )
-            ):
-                issue(
-                    "split_join_pair",
-                    "Select the upstream Parallel Split paired with this join.",
-                    node_id,
-                    "split_node_id",
-                )
-        target_operation = operations.get(node_id)
-        if target_operation is None:
+
+def _parallel_requirements(
+    node: Node, nodes: dict[str, Node], operation: Operation | None, paths: _IncomingPaths
+) -> Iterator[Requirement]:
+    node_id = node.id
+    if node.type == "parallel_split":
+        join_id = node.config.get("join_node_id")
+        join = nodes.get(join_id) if isinstance(join_id, str) else None
+        if not join or join.type != "join" or join.config.get("split_node_id") != node_id:
+            yield Requirement(
+                code="split_join_pair",
+                message="Select a Join node paired with this split.",
+                node_id=node_id,
+                field="join_node_id",
+            )
+        else:
+            for port in operation.output_ports(node) if operation else ():
+                targets = [
+                    target for output_port, target in paths.outgoing[node_id] if output_port == port
+                ]
+                if not targets or any(
+                    target != join.id and target not in paths.ancestors[join.id]
+                    for target in targets
+                ):
+                    yield Requirement(
+                        code="branch_missing_join",
+                        message=f"Connect the {port} branch to the paired Join.",
+                        node_id=node_id,
+                        field="branches",
+                    )
+    if node.type == "join":
+        split_id = node.config.get("split_node_id")
+        if (
+            not isinstance(split_id, str)
+            or split_id not in paths.ancestors[node_id]
+            or (
+                nodes[split_id].type != "parallel_split"
+                or nodes[split_id].config.get("join_node_id") != node_id
+            )
+        ):
+            yield Requirement(
+                code="split_join_pair",
+                message="Select the upstream Parallel Split paired with this join.",
+                node_id=node_id,
+                field="split_node_id",
+            )
+
+
+def _mapping_requirements(
+    node: Node, nodes: dict[str, Node], operations: dict[str, Operation], paths: _IncomingPaths
+) -> Iterator[Requirement]:
+    node_id = node.id
+    target_schema = operations[node_id].mapped_config.model_json_schema()
+    for path, reference in references(node.config):
+        if node.type == "ai_agent" and path[:1] == ("output_schema",):
             continue
-        target_schema = target_operation.mapped_config.model_json_schema()
-        for path, raw in references(node.config):
-            if node.type == "ai_agent" and path[:1] == ("output_schema",):
-                continue
-            field = ".".join(path)
-            try:
-                source_id, *parts = Reference.model_validate(raw).path.split(".")
-            except ValidationError:
-                issue(
-                    "invalid_reference",
-                    "Use a reference like input.field or node_id.field.",
-                    node_id,
-                    field,
-                )
-                continue
-            if source_id == "input":
-                continue
-            source_operation = operations.get(source_id)
-            if source_operation is None or source_id not in available[node_id]:
-                issue(
-                    "unavailable_reference",
-                    f"{source_id} is unavailable on this node's incoming paths.",
-                    node_id,
-                    field,
-                )
-                continue
-            route_ports = {
-                port
-                for port, target in outgoing[source_id]
-                if target == node_id or target in ancestors[node_id]
-            }
-            source_node = nodes[source_id]
-            if route_ports == {"error"}:
-                source_schema = ERROR_SCHEMA | {"additionalProperties": False}
-            elif source_node.type == "ai_agent" and isinstance(
-                source_node.config.get("output_schema"), dict
-            ):
-                source_schema = source_node.config["output_schema"]
-            else:
-                source_schema = source_operation.output.model_json_schema()
-            actual = schema_at(source_schema, tuple(parts), source_schema.get("$defs", {}))
-            expected = schema_at(target_schema, path, target_schema.get("$defs", {}))
-            if not actual:
-                issue(
-                    "unknown_output",
-                    f"{source_id} has no output called {'.'.join(parts)}.",
-                    node_id,
-                    field,
-                )
-            elif not compatible(actual, expected):
-                issue(
-                    "incompatible_mapping",
-                    "The mapped output type does not match this field.",
-                    node_id,
-                    field,
-                )
+        field = ".".join(path)
+        try:
+            source_id, *parts = Reference.model_validate(reference).path.split(".")
+        except ValidationError:
+            yield Requirement(
+                code="invalid_reference",
+                message="Use a reference like input.field or node_id.field.",
+                node_id=node_id,
+                field=field,
+            )
+            continue
+        if source_id == "input":
+            continue
+        source_operation = operations.get(source_id)
+        if source_operation is None or source_id not in paths.available[node_id]:
+            yield Requirement(
+                code="unavailable_reference",
+                message=f"{source_id} is unavailable on this node's incoming paths.",
+                node_id=node_id,
+                field=field,
+            )
+            continue
+        route_ports = {
+            port
+            for port, target in paths.outgoing[source_id]
+            if target == node_id or target in paths.ancestors[node_id]
+        }
+        source_node = nodes[source_id]
+        if source_node.disabled:
+            yield Requirement(
+                code="disabled_step_reference",
+                message=f"{source_id} is disabled. Map from an enabled step instead.",
+                node_id=node_id,
+                field=field,
+            )
+            continue
+        source_schema = _output_schema(source_node, source_operation, route_ports)
+        actual = schema_at(source_schema, tuple(parts), source_schema.get("$defs", {}))
+        expected = schema_at(target_schema, path, target_schema.get("$defs", {}))
+        if not actual:
+            yield Requirement(
+                code="unknown_output",
+                message=f"{source_id} has no output called {'.'.join(parts)}.",
+                node_id=node_id,
+                field=field,
+            )
+        elif not compatible(actual, expected):
+            yield Requirement(
+                code="incompatible_mapping",
+                message="The mapped output type does not match this field.",
+                node_id=node_id,
+                field=field,
+            )
 
-    return ValidationReport(ready=not issues, requirements=issues)
+
+def _output_schema(source_node: Node, source_operation: Operation, route_ports: set[str]) -> dict:
+    if route_ports == {"error"}:
+        return ERROR_SCHEMA | {"additionalProperties": False}
+    if source_node.type == "ai_agent" and isinstance(source_node.config.get("output_schema"), dict):
+        return source_node.config["output_schema"]
+    return source_operation.output.model_json_schema()

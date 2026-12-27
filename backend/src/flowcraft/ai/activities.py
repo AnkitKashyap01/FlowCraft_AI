@@ -18,6 +18,7 @@ from flowcraft.core.config import Settings
 from flowcraft.orchestration.control_logic import current_input
 from flowcraft.orchestration.controls import ControlActivities
 from flowcraft.orchestration.models import NodeRun, utcnow
+from flowcraft.orchestration.preview import preview
 from flowcraft.orchestration.store import authorize_run, record_event, run_for, utc_timestamp
 from flowcraft.orchestration.wire import StepOutcome, StepRequest
 from flowcraft.workflows.catalog import OPERATIONS
@@ -59,7 +60,11 @@ class AgentActivities:
             node_run = db.get(NodeRun, (run.id, request.node_id))
             if node_run is None:
                 node_run = NodeRun(
-                    run_id=run.id, node_id=request.node_id, status="running", started_at=utcnow()
+                    run_id=run.id,
+                    node_id=request.node_id,
+                    status="running",
+                    started_at=utcnow(),
+                    inspection={"parents": request.active_parents},
                 )
                 db.add(node_run)
                 record_event(db, run, "node_started", node_id=request.node_id)
@@ -69,6 +74,10 @@ class AgentActivities:
                 authorize_run(db, run)
                 if not node_run.state:
                     node_run.state = self.initial_state(db, run, request)
+                    node_run.inspection = {
+                        "parents": request.active_parents,
+                        "input": preview(node_run.state["config"]["input"]),
+                    }
                 return self.advance(db, run, node_run)
             except ApiError as error:
                 return ControlActivities.error(db, run, node_run, error.code, str(error.detail))
@@ -199,6 +208,8 @@ class AgentActivities:
             raise ApiError(
                 409, "agent_budget_exhausted", "The model exceeded the configured time limit."
             )
+        if not config["tools"] and "final" not in raw and "tool" not in raw:
+            raw = {"final": raw}
         decision = Decision.model_validate(raw)
         if decision.final is not None:
             Draft202012Validator(config["output_schema"]).validate(decision.final)
@@ -252,6 +263,14 @@ class AgentActivities:
         state["pending"] = node.id
         node_run.state = state
         node_run.status = "waiting"
+        record_event(
+            db,
+            run,
+            "agent_tool_requested",
+            node_id=node_run.node_id,
+            tool_node_id=node.id,
+            operation=spec.label,
+        )
         if writes and grant["require_approval"]:
             approval = new_approval(
                 db,
@@ -273,9 +292,6 @@ class AgentActivities:
                 resume_at=utc_timestamp(approval.expires_at).isoformat(),
             )
         db.add(invocation)
-        record_event(
-            db, run, "agent_tool_requested", node_id=node_run.node_id, tool_node_id=node.id
-        )
         return StepOutcome(
             None, tool_node_id=node.id, tool_queue=self.settings.temporal_connector_queue
         )

@@ -1,18 +1,26 @@
-.run-inspector { border-top: 1px solid #e1e5ec; padding-top: 16px; margin-top: 20px; }
+.run-inspector { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 16px; margin-top: 12px; }
 .run-controls { display: grid; gap: 10px; max-width: 520px; margin-bottom: 16px; }
 .run-controls textarea {
-  background: #fff; color: inherit; border: 1px solid #c9cfdf; border-radius: 8px;
   padding: 9px; resize: vertical; font: 13px ui-monospace, monospace;
 }
 .run-list { list-style: none; padding: 0; }
 .run-list li, .trigger-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-.run-list li { border-bottom: 1px solid #e1e5ec; }
+.run-list li { border-bottom: 1px solid var(--line); }
 .run-list li > button { padding-left: 0; }
-.run-list li > time { color: #525e77; font-size: 13px; margin-left: auto; }
+.run-list li > time { color: var(--muted); font-size: 13px; margin-left: auto; }
 .trigger-actions { margin-bottom: 14px; }
 .trigger-actions code { overflow-wrap: anywhere; }
-.run-detail { padding: 12px; background: #f8f9fd; border: 1px solid #dce0ef; border-radius: 8px; margin-top: 10px; }
+.run-detail { padding: 12px; background: var(--surface-muted); border: 1px solid var(--line); border-radius: var(--radius-sm); margin-top: 10px; }
 .run-detail h4 { margin: 0 0 6px; }
 .run-node summary { cursor: pointer; }
 .run-node pre { overflow: auto; max-height: 18rem; }
 .run-events { padding-left: 22px; margin-bottom: 0; font-size: 14px; }
+.run-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.run-header h3 { margin: 0 0 8px; }
+.canvas-run-inspector { padding: 10px 14px; }
+.canvas-run-inspector > div { max-height: 360px; overflow: auto; padding: 8px 4px; }
+.run-events button { min-height: 28px; text-align: left; }
+.recovery-actions { display: flex; flex-wrap: wrap; align-items: start; gap: 8px; margin: 8px 0; }
+.recovery-actions summary { cursor: pointer; padding: 8px; font-weight: 650; }
+.recovery-actions details button { margin: 0 8px 8px 0; }
+.replay-source { border-left: 3px solid var(--accent); padding: 0 12px; }

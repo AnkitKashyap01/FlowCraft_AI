@@ -105,6 +105,8 @@ def test_manual_snapshot_events_and_redaction(client, sessions):
         "payload": {"example": 6, "api_key": "[redacted]"},
         "run_id": run["id"],
     }
+    assert detail["nodes"][0]["input_data"] == {"example": 6, "api_key": "[redacted]"}
+    assert detail["nodes"][0]["input_recorded"] is True
     first = client.get(base + "/events?limit=2").json()
     second = client.get(base + f"/events?after={first['next_cursor']}").json()
     assert [event["kind"] for event in first["items"] + second["items"]] == [
@@ -119,6 +121,68 @@ def test_manual_snapshot_events_and_redaction(client, sessions):
             db.scalar(select(OutboxEvent).where(OutboxEvent.run_id == run["id"])).kind
             == "run_start"
         )
+
+
+def test_step_target_and_pins_are_limited_to_draft_tests(client, sessions):
+    workspace, headers = create_account(client, "step-test")
+    base = f"/api/v1/workspaces/{workspace}"
+    created = client.post(
+        base + "/workflows",
+        headers=headers,
+        json={
+            "name": "Test part of a workflow",
+            "graph": {
+                "nodes": [
+                    {"id": "start", "type": "manual_trigger", "version": 1, "config": {}},
+                    {
+                        "id": "selected",
+                        "type": "set_fields",
+                        "version": 1,
+                        "config": {"fields": {"ok": True}},
+                    },
+                    {
+                        "id": "downstream",
+                        "type": "set_fields",
+                        "version": 1,
+                        "config": {"fields": {"done": True}},
+                    },
+                ],
+                "edges": [
+                    {"from": "start", "to": "selected", "port": "main"},
+                    {"from": "selected", "to": "downstream", "port": "main"},
+                ],
+                "pinned_data": {"start": {"payload": {"source": "pinned"}}},
+            },
+        },
+    )
+    assert created.status_code == 201, created.text
+    path = base + "/workflows/" + created.json()["id"]
+    version = client.post(path + "/publish", headers=headers, json={"expected_revision": 1})
+    assert version.status_code == 200, version.text
+    assert not version.json()["graph"].get("pinned_data")
+    request = {"expected_revision": 1, "input": {"source": "live"}}
+    rejected = client.post(
+        path + "/runs",
+        headers=headers,
+        json={**request, "mode": "published", "target_node_id": "selected"},
+    )
+    assert rejected.status_code == 422
+    handlers = RunActivities(sessions)
+    for mode, target, expected_nodes, expected_source in [
+        ("draft", "selected", ["start", "selected"], "pinned"),
+        ("published", None, ["start", "selected", "downstream"], "live"),
+    ]:
+        started = client.post(
+            path + "/runs",
+            headers=headers,
+            json={**request, "mode": mode, "target_node_id": target},
+        )
+        assert started.status_code == 202, started.text
+        run_id = started.json()["id"]
+        assert [step.node_id for step in handlers.plan(run_id).steps] == expected_nodes
+        assert handlers.step(StepRequest(run_id, "start", [])).port == "main"
+        detail = client.get(base + "/runs/" + run_id).json()
+        assert detail["nodes"][0]["data"]["payload"]["source"] == expected_source
 
 
 def test_schedule_occurrence_and_overlap(client, sessions):

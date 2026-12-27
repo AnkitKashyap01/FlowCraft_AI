@@ -6,16 +6,19 @@ import { errorMessage } from "../workflows/types";
 import type { Workflow } from "../workflows/types";
 import "./builder.css";
 
-type Proposal = components["schemas"]["RevisionProposal"];
+export type Proposal = components["schemas"]["RevisionProposal"];
 
-export function RevisionPanel({ path, workflow, session, dirty, onApplied }: {
+export function RevisionPanel({ path, workflow, session, dirty, open, proposal, onProposal, onClose, onApplied }: {
   path: string;
   workflow: Workflow;
   session: Session;
   dirty: boolean;
-  onApplied: (workflow: Workflow) => void;
+  open: boolean;
+  proposal?: Proposal;
+  onProposal: (proposal?: Proposal) => void;
+  onClose: () => void;
+  onApplied: (workflow: Workflow, nodeId?: string) => void;
 }) {
-  const [proposal, setProposal] = useState<Proposal>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -30,8 +33,27 @@ export function RevisionPanel({ path, workflow, session, dirty, onApplied }: {
   }
 
   const available = proposal?.expected_revision === workflow.revision ? proposal : undefined;
-  return <details className="prompt-builder">
-    <summary>Revise with a prompt</summary>
+  const isNew = !workflow.graph.nodes?.length;
+  function apply(nodeId?: string) {
+    if (!available || dirty || busy) return;
+    return act(async () => {
+      const updated = await api<Workflow>(path, {
+        method: "PATCH", csrf: session.csrf_token,
+        body: {
+          expected_revision: available.expected_revision,
+          graph: available.graph,
+          name: workflow.name === "Untitled workflow" ? available.name ?? undefined : undefined,
+        },
+      });
+      onApplied(updated, nodeId);
+      onProposal(undefined);
+      setMessage(isNew ? "Draft generated." : "Revision applied to the draft.");
+    });
+  }
+  return <aside className="prompt-builder builder-drawer" hidden={!open} aria-label="AI workflow builder">
+    <div className="inspector-heading"><h2>AI workflow builder</h2>
+      <button type="button" className="text-button" onClick={onClose}>Close builder</button>
+    </div>
     <form onSubmit={(event) => {
       event.preventDefault();
       const form = new FormData(event.currentTarget);
@@ -40,39 +62,36 @@ export function RevisionPanel({ path, workflow, session, dirty, onApplied }: {
           method: "POST", csrf: session.csrf_token,
           body: { prompt: form.get("instruction"), expected_revision: workflow.revision },
         });
-        setProposal(result);
+        onProposal(result);
       });
     }}>
-      <label>Describe the change<textarea name="instruction" rows={2} maxLength={4000} required /></label>
-      <button disabled={busy || dirty}>Preview revision</button>
+      <label>{isNew ? "Describe the workflow" : "Describe the change"}<textarea name="instruction" rows={3} maxLength={4000} required /></label>
+      <button disabled={busy || dirty}>{busy ? "Preparing preview…" : isNew ? "Preview draft" : "Preview revision"}</button>
+      {dirty && <small>Save the draft before requesting a proposal.</small>}
     </form>
     {error && <p className="notice" role="alert">{error}</p>}
     {message && <p className="workflow-notice" role="status">{message}</p>}
     {available && <div className="revision-preview">
       <h4>Proposed changes</h4>
       {available.clarification && <p>{available.clarification}</p>}
+      <div className="editor-actions">
+        <button disabled={busy || dirty} onClick={() => apply()}>{isNew ? "Apply draft" : "Apply revision"}</button>
+        <button className="secondary" disabled={busy} onClick={() => onProposal(undefined)}>Dismiss proposal</button>
+      </div>
+      {!available.validation.ready && <ul>
+        {available.validation.requirements.map((item, index) => <li key={index}>
+          {item.message}
+          {item.node_id && <button type="button" className="text-button" disabled={busy || dirty}
+            onClick={() => apply(item.node_id!)}>Apply and open {item.node_id} setup</button>}
+        </li>)}
+      </ul>}
       {!available.changed_node_ids.length && <p>No node changes proposed.</p>}
       {available.changed_node_ids.length > 0 && <ul>{available.changed_node_ids.map((id) => {
         const item = available.graph.nodes?.find((node) => node.id === id);
-        return <li key={id}><strong>{id}</strong>
+        return <li key={id}><strong>{item?.display_name ?? id}</strong>
           {item ? <pre>{JSON.stringify({ type: item.type, operation: item.operation, connection_id: item.connection_id, config: item.config }, null, 2)}</pre> : <p>Remove this node.</p>}
         </li>;
       })}</ul>}
-      {!available.validation.ready && <ul>
-        {available.validation.requirements.map((item, index) => <li key={index}>{item.message}</li>)}
-      </ul>}
-      <div className="editor-actions">
-        <button disabled={busy || dirty} onClick={() => act(async () => {
-          const updated = await api<Workflow>(path, {
-            method: "PATCH", csrf: session.csrf_token,
-            body: { expected_revision: available.expected_revision, graph: available.graph },
-          });
-          onApplied(updated);
-          setProposal(undefined);
-          setMessage("Revision applied to the draft.");
-        })}>Apply revision</button>
-        <button className="secondary" disabled={busy} onClick={() => setProposal(undefined)}>Dismiss proposal</button>
-      </div>
     </div>}
-  </details>;
+  </aside>;
 }

@@ -352,6 +352,52 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/workflows/error-handlers": {
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "List Error Handlers",
+        "operationId": "list_error_handlers_api_v1_workspaces__workspace_id__workflows_error_handlers_get",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkflowSummary"
+                  },
+                  "title": "Response List Error Handlers Api V1 Workspaces  Workspace Id  Workflows Error Handlers Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/workflows": {
       "get": {
         "tags": [
@@ -1085,6 +1131,67 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/runs/{run_id}/retry": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Retry Run",
+        "operationId": "retry_run_api_v1_workspaces__workspace_id__runs__run_id__retry_post",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetryRun"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunView"
                 }
               }
             }
@@ -2367,6 +2474,48 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/ai/model": {
+      "get": {
+        "tags": [
+          "AI builder"
+        ],
+        "summary": "Model Status",
+        "operationId": "model_status_api_v1_workspaces__workspace_id__ai_model_get",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/ai/generate": {
       "post": {
         "tags": [
@@ -2652,6 +2801,42 @@
           "decided_at"
         ],
         "title": "ApprovalView"
+      },
+      "CanvasNote": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Text",
+            "default": ""
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "amber",
+              "mint",
+              "blue",
+              "rose"
+            ],
+            "title": "Color",
+            "default": "amber"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "CanvasNote"
       },
       "ConnectionCreate": {
         "properties": {
@@ -3122,6 +3307,37 @@
             "type": "object",
             "maxProperties": 100,
             "title": "Layout"
+          },
+          "pinned_data": {
+            "patternProperties": {
+              "^[\\w-]+$": {
+                "$ref": "#/components/schemas/JsonValue"
+              }
+            },
+            "propertyNames": {
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 100,
+            "title": "Pinned Data"
+          },
+          "notes": {
+            "patternProperties": {
+              "^[\\w-]+$": {
+                "$ref": "#/components/schemas/CanvasNote"
+              }
+            },
+            "propertyNames": {
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 100,
+            "title": "Notes"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/WorkflowSettings"
           }
         },
         "additionalProperties": false,
@@ -3227,6 +3443,27 @@
         ],
         "title": "MemberView"
       },
+      "ModelStatus": {
+        "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model"
+        ],
+        "title": "ModelStatus"
+      },
       "Node": {
         "properties": {
           "id": {
@@ -3235,6 +3472,24 @@
             "minLength": 1,
             "pattern": "^[\\w-]+$",
             "title": "Id"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "disabled": {
+            "type": "boolean",
+            "title": "Disabled",
+            "default": false
           },
           "type": {
             "type": "string",
@@ -3353,6 +3608,46 @@
               }
             ],
             "title": "Finished At"
+          },
+          "input_data": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "input_recorded": {
+            "type": "boolean",
+            "title": "Input Recorded",
+            "default": false
+          },
+          "active_parents": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Parents"
+          },
+          "routes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Routes"
+          },
+          "agent_node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Node Id"
           }
         },
         "additionalProperties": false,
@@ -3679,6 +3974,34 @@
         ],
         "title": "ResourcePage"
       },
+      "RetryRun": {
+        "properties": {
+          "revision": {
+            "type": "string",
+            "enum": [
+              "original",
+              "current"
+            ],
+            "title": "Revision",
+            "default": "original"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RetryRun"
+      },
       "Reviewer": {
         "properties": {
           "id": {
@@ -3741,6 +4064,19 @@
             "type": "integer",
             "minimum": 1.0,
             "title": "Expected Revision"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "graph": {
             "$ref": "#/components/schemas/Graph"
@@ -3869,12 +4205,58 @@
             ],
             "title": "Error"
           },
+          "target_node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Node Id"
+          },
+          "retry_of_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Of Run Id"
+          },
+          "replay_of_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Of Run Id"
+          },
           "nodes": {
             "items": {
               "$ref": "#/components/schemas/NodeRunView"
             },
             "type": "array",
             "title": "Nodes"
+          },
+          "replay_available": {
+            "type": "boolean",
+            "title": "Replay Available",
+            "default": false
+          },
+          "replay_input": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "retry_available": {
+            "type": "boolean",
+            "title": "Retry Available",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -4006,6 +4388,39 @@
               }
             ],
             "title": "Error"
+          },
+          "target_node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Node Id"
+          },
+          "retry_of_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Of Run Id"
+          },
+          "replay_of_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Of Run Id"
           }
         },
         "additionalProperties": false,
@@ -4122,6 +4537,34 @@
           },
           "input": {
             "$ref": "#/components/schemas/JsonValue"
+          },
+          "target_node_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "^[\\w-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Node Id"
+          },
+          "replay_of_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "^[\\w-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Of Run Id"
           }
         },
         "additionalProperties": false,
@@ -4287,6 +4730,60 @@
           "created_at"
         ],
         "title": "VersionView"
+      },
+      "WorkflowSettings": {
+        "properties": {
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "timeout_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout Seconds"
+          },
+          "error_workflow_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "^[\\w-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Workflow Id"
+          },
+          "execution_data": {
+            "type": "string",
+            "enum": [
+              "all",
+              "failed_only",
+              "none"
+            ],
+            "title": "Execution Data",
+            "default": "all"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "WorkflowSettings"
       },
       "WorkflowSummary": {
         "properties": {

@@ -9,14 +9,16 @@ test("adds an encrypted static credential and approves a domain", async ({ page 
   await page.getByLabel("Email", { exact: true }).fill(`integrations-${suffix}@example.com`);
   await page.getByLabel("Password").fill("test-passphrase-only");
   await page.getByRole("button", { name: "Create workspace", exact: true }).click();
-  await page.locator(".connections-panel > summary").click();
-  await page.getByRole("combobox", { name: "Provider" }).selectOption("slack");
+  await page.getByRole("button", { name: "Credentials", exact: true }).click();
+  await page.getByRole("button", { name: "Add credential", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search credential types" }).fill("Slack");
+  await page.getByRole("button", { name: "Slack", exact: true }).click();
   await page.getByLabel("Connection label").fill("Fixture Slack");
   await page.getByLabel("Access token").fill("fixture-test-token-only");
   await page.getByRole("button", { name: "Add connection" }).click();
   await expect(page.getByText("Fixture Slack", { exact: true })).toBeVisible();
-  const createForm = page.locator("form").filter({ has: page.getByRole("button", { name: "Add connection" }) });
-  await expect(createForm.getByLabel("Access token")).toHaveValue("");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("fixture-test-token-only", { exact: true })).toHaveCount(0);
 
   await page.getByText("Approved HTTP destinations", { exact: true }).click();
   await page.getByLabel("Domain", { exact: true }).fill("api.example.com");
