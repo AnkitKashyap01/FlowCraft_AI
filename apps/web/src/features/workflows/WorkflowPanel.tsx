@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { api } from "../../app/api";
 import type { Session, Workspace } from "../../app/api";
 import { Editor } from "./Editor";
+import { PromptBuilder } from "../builder/PromptBuilder";
 import { errorMessage } from "./types";
 import type { Operation, Workflow, WorkflowSummary } from "./types";
 import "./workflows.css";
@@ -11,6 +12,7 @@ export function WorkflowPanel({ session, workspace }: { session: Session; worksp
   const [items, setItems] = useState<WorkflowSummary[]>([]);
   const [operations, setOperations] = useState<Operation[]>([]);
   const [opened, setOpened] = useState<Workflow>();
+  const [clarification, setClarification] = useState<string | null>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const base = "/workspaces/" + encodeURIComponent(workspace.id) + "/workflows";
@@ -37,6 +39,7 @@ export function WorkflowPanel({ session, workspace }: { session: Session; worksp
     setBusy(true);
     setError("");
     try {
+      setClarification(null);
       setOpened(await api<Workflow>(base + "/" + encodeURIComponent(id)));
     } catch (failure) {
       setError(errorMessage(failure));
@@ -56,6 +59,7 @@ export function WorkflowPanel({ session, workspace }: { session: Session; worksp
         body: { name: form.get("workflow_name") },
         csrf: session.csrf_token,
       });
+      setClarification(null);
       saveItem(workflow);
       setOpened(workflow);
     } catch (failure) {
@@ -66,12 +70,18 @@ export function WorkflowPanel({ session, workspace }: { session: Session; worksp
   }
 
   if (opened) return <Editor key={opened.id}
-    workflow={opened} base={base} session={session} role={workspace.role}
+    workflow={opened} clarification={clarification} base={base} session={session} role={workspace.role}
     operations={operations} onUpdate={saveItem} onClose={() => setOpened(undefined)}
-    onDuplicate={(workflow) => { saveItem(workflow); setOpened(workflow); }} />;
+    onDuplicate={(workflow) => { setClarification(null); saveItem(workflow); setOpened(workflow); }} />;
 
   return <section className="card workflow-section">
     <h2>Workflows</h2>
+    {workspace.role !== "viewer" && <PromptBuilder workspacePath={base.replace(/\/workflows$/, "")} session={session}
+      onGenerated={(result) => {
+        setClarification(result.clarification);
+        saveItem(result.workflow);
+        setOpened(result.workflow);
+      }} />}
     {error && <p className="notice" role="alert">{error}</p>}
     {busy && <p role="status">Loading workflows…</p>}
     {workspace.role !== "viewer" && <form className="workflow-create" onSubmit={create}>

@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     max_graph_nodes: int = Field(default=100, ge=1, le=100)
     max_loop_items: int = Field(default=1000, ge=1, le=1000)
     max_concurrent_branches: int = Field(default=8, ge=1, le=8)
+    max_ai_tool_steps: int = Field(default=12, ge=1, le=12)
     max_approval_seconds: int = Field(default=86400, ge=1, le=86400)
 
     @property

@@ -1,0 +1,7 @@
+.prompt-builder { border: 1px solid #dce0ef; border-radius: 9px; padding: 10px; margin: 12px 0; }
+.prompt-builder summary { font-weight: 650; cursor: pointer; }
+.prompt-builder form { display: grid; justify-items: start; gap: 8px; margin-top: 10px; }
+.prompt-builder form label { width: min(100%, 680px); }
+.prompt-builder textarea { width: 100%; background: #fff; color: inherit; font: inherit; border: 1px solid #c9cfdf; border-radius: 8px; padding: 8px; resize: vertical; }
+.revision-preview h4 { margin-bottom: 6px; }
+.revision-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f4f6fa; padding: 8px; }

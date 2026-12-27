@@ -5,7 +5,9 @@ from sqlalchemy.orm import sessionmaker
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
+from flowcraft.ai.models import AgentToolInvocation
 from flowcraft.api.errors import ApiError
+from flowcraft.approvals.models import Approval
 from flowcraft.approvals.service import guard_write
 from flowcraft.artifacts.storage import ArtifactStore
 from flowcraft.connectors.http import ProviderError
@@ -16,7 +18,7 @@ from flowcraft.orchestration.store import authorize_run, record_event, run_for
 from flowcraft.orchestration.wire import StepOutcome, StepRequest
 from flowcraft.workflows.catalog import OPERATIONS
 from flowcraft.workflows.mapping import MappingError, resolve_inputs
-from flowcraft.workflows.schemas import Graph
+from flowcraft.workflows.schemas import Graph, Node
 
 
 def fault(code: str, message: str) -> dict:
@@ -52,15 +54,32 @@ class ConnectorActivities:
                 )
                 return self.finish(db, request, error=error, review=True)
 
-            node = next(
-                item
-                for item in Graph.model_validate(run.snapshot).nodes
-                if item.id == request.node_id
+            invocation = db.get(AgentToolInvocation, (run.id, request.node_id))
+            node = (
+                Node.model_validate(invocation.node)
+                if invocation
+                else next(
+                    item
+                    for item in Graph.model_validate(run.snapshot).nodes
+                    if item.id == request.node_id
+                )
             )
             spec = OPERATIONS[(node.type, node.version, node.operation)]
             writes = spec.access == "write"
             try:
                 authorize_run(db, run)
+                if invocation and invocation.approval_id:
+                    decision = db.get_one(Approval, invocation.approval_id)
+                    if (
+                        decision.run_id != run.id
+                        or decision.status != "approved"
+                        or decision.review != node.config
+                    ):
+                        raise ApiError(
+                            409,
+                            "ai_tool_not_approved",
+                            "The tool action does not match an approved proposal.",
+                        )
                 issues = binding_check(db, run.workspace_id, node, spec, run.user_id)
                 if issues:
                     issue = issues[0]

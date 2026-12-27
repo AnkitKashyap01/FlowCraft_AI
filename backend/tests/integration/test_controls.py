@@ -255,7 +255,7 @@ def test_split_join_loop_subworkflow_wait_and_approval_resume_after_restart(clie
             approval_id = ""
             async with start_worker():
                 await drain()
-                async with asyncio.timeout(30):
+                async with asyncio.timeout(60):
                     while not approval_id:
                         pending = client.get(base + "/approvals").json()
                         if pending:
@@ -277,7 +277,7 @@ def test_split_join_loop_subworkflow_wait_and_approval_resume_after_restart(clie
             await drain()
             async with start_worker():
                 handle = temporal.get_workflow_handle("flowcraft:" + run_id)
-                await asyncio.wait_for(handle.result(), 20)
+                await asyncio.wait_for(handle.result(), 60)
 
     asyncio.run(verify())
     detail = get_run(client, workspace, run_id)

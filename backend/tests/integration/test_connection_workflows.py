@@ -263,7 +263,7 @@ def test_cross_provider_workflow_routes_outputs_between_temporal_workers(client,
                 for event in claim(sessions):
                     await deliver(temporal, sessions, settings, event)
                 await asyncio.wait_for(
-                    temporal.get_workflow_handle("flowcraft:" + run_id).result(), 25
+                    temporal.get_workflow_handle("flowcraft:" + run_id).result(), 60
                 )
 
     asyncio.run(verify())

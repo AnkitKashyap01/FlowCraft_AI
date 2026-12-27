@@ -36,3 +36,5 @@ Read the [architecture notes](docs/architecture.md) for service boundaries and t
 Connect dedicated test accounts using the [Google Workspace](docs/connectors/google-workspace.md) and [Microsoft 365](docs/connectors/microsoft-365.md) guides. Live connection checks are tracked in [connector verification](docs/connectors/verification.md).
 
 The [control and approval runbook](docs/runbooks/controls-and-approvals.md) covers waits, reusable child workflows, JavaScript transformations and approval routing.
+
+See the [AI builder runbook](docs/runbooks/ai-builder.md) to configure a provider or use the deterministic fixture.

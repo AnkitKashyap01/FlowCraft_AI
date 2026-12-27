@@ -77,6 +77,8 @@ class RunActivities:
                     handler = "flowcraft.connector"
                 elif node.type in CONTROL_TYPES:
                     handler = "flowcraft.control"
+                elif node.type == "ai_agent":
+                    handler = "flowcraft.agent"
                 steps.append(
                     PlannedStep(
                         node_id=node.id,
@@ -95,7 +97,11 @@ class RunActivities:
                         if node.type == "join"
                         else None,
                         branch_member=node.id in branch_members,
-                        queue=self.settings.temporal_connector_queue if connector else None,
+                        queue=self.settings.temporal_connector_queue
+                        if connector
+                        else self.settings.temporal_ai_queue
+                        if node.type == "ai_agent"
+                        else None,
                     )
                 )
             return Plan(steps, self.settings.max_concurrent_branches)

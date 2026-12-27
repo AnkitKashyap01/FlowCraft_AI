@@ -21,15 +21,21 @@ jobs:
           npm install --global pnpm@10.28.2
           pnpm install --frozen-lockfile
           pnpm --filter @flowcraft/web exec playwright install --with-deps chromium
+      - name: Check frontend types and JavaScript limits
+        run: pnpm test
       - name: Start the Compose stack
         run: |
+          python scripts/bootstrap.py
+          python -c 'from pathlib import Path; p = Path(".env"); p.write_text(p.read_text().replace("LLM_PROVIDER=\n", "LLM_PROVIDER=fixture\n"))'
           python scripts/project.py start
           python scripts/project.py health
       - name: Bootstrap an owner
         run: |
           printf '%s\n%s\n' 'workflow-test-password' 'workflow-test-password' |
             docker compose exec -T api flowcraft bootstrap-owner --name 'CI Owner' --email ci-owner@example.com --workspace 'CI'
-      - name: Test browser registration and sessions
+      - name: Test workflows in the browser
+        env:
+          PLAYWRIGHT_AI_FIXTURE: "1"
         run: pnpm --filter @flowcraft/web test:e2e
       - name: Diagnose startup failures
         if: failure()

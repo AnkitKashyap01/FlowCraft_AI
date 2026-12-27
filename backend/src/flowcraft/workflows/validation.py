@@ -83,6 +83,11 @@ def config_issues(node: Node, operation: Operation) -> Iterator[Requirement]:
             )
     if node.type == "ai_agent" and isinstance(schema := config.get("output_schema"), dict):
         try:
+            if any(
+                not isinstance(item.get("$ref"), str) or not item["$ref"].startswith("#/")
+                for _, item in references(schema)
+            ):
+                raise SchemaError("Only local schema references are supported.")
             Draft202012Validator.check_schema(schema)
             if schema.get("type") != "object":
                 raise SchemaError("The output must be an object.")
@@ -313,6 +318,8 @@ def validate_graph(graph: Graph, check_binding: BindingCheck = binding_issues) -
             continue
         target_schema = target_operation.mapped_config.model_json_schema()
         for path, raw in references(node.config):
+            if node.type == "ai_agent" and path[:1] == ("output_schema",):
+                continue
             field = ".".join(path)
             try:
                 source_id, *parts = Reference.model_validate(raw).path.split(".")

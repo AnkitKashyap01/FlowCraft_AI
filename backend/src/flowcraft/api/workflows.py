@@ -5,6 +5,7 @@ from pydantic import ConfigDict, Field, model_validator
 from sqlalchemy import desc, func, select, update
 from sqlalchemy.orm import Session
 
+from flowcraft.ai.provider import provider_for
 from flowcraft.api.dependencies import CurrentUser, Db, WriteUser
 from flowcraft.api.errors import ApiError
 from flowcraft.connectors.service import binding_check
@@ -101,6 +102,11 @@ def workspace_binding(
     connector_requirements = binding_check(db, workflow.workspace_id, node, operation, user_id)
     if connector_requirements is not None:
         return connector_requirements
+    if node.type == "ai_agent":
+        try:
+            provider_for(Settings())
+        except ApiError as error:
+            return [Requirement(code=error.code, message=str(error.detail), node_id=node.id)]
     requirements = binding_issues(node, operation)
     if node.type in {"subworkflow", "for_each"}:
         field = "body_workflow_version_id" if node.type == "for_each" else "workflow_version_id"

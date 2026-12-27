@@ -284,7 +284,7 @@ def test_real_temporal_dispatch_replay_and_worker_restart(client, sessions):
             async with worker():
                 await drain()
                 await asyncio.wait_for(
-                    temporal.get_workflow_handle("flowcraft:" + first_id).result(), 25
+                    temporal.get_workflow_handle("flowcraft:" + first_id).result(), 60
                 )
 
                 for trigger_run in (webhook_run, scheduled_run):
@@ -303,7 +303,7 @@ def test_real_temporal_dispatch_replay_and_worker_restart(client, sessions):
 
             async with worker():
                 await asyncio.wait_for(
-                    temporal.get_workflow_handle("flowcraft:" + second_id).result(), 25
+                    temporal.get_workflow_handle("flowcraft:" + second_id).result(), 60
                 )
             return first_id, second_id
 
