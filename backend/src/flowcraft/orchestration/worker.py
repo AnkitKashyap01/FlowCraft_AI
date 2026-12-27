@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+from flowcraft.connectors.activities import ConnectorActivities
 from flowcraft.core.config import Settings
 from flowcraft.db.session import database_sessions
 from flowcraft.orchestration.activities import RunActivities
@@ -13,15 +14,25 @@ from flowcraft.orchestration.startup import wait_for_work
 
 
 async def run_worker(settings: Settings, pool: str) -> None:
-    if pool != "workflow":
+    if pool == "ai":
         await wait_for_work(settings, pool)
         return
 
     client = await Client.connect(settings.temporal_address, namespace=settings.temporal_namespace)
     sessions = database_sessions(settings)
-    handlers = RunActivities(sessions)
+    handlers = RunActivities(sessions, settings)
     try:
         with ThreadPoolExecutor(max_workers=8) as executor:
+            if pool == "connectors":
+                connectors = ConnectorActivities(sessions, settings)
+                await Worker(
+                    client,
+                    task_queue=settings.temporal_connector_queue,
+                    activities=[connectors.execute],
+                    activity_executor=executor,
+                    max_concurrent_activities=8,
+                ).run()
+                return
             worker = Worker(
                 client,
                 task_queue=settings.temporal_workflow_queue,

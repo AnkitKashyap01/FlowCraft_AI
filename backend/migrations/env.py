@@ -1,5 +1,6 @@
 from alembic import context
 
+import flowcraft.artifacts.storage  # noqa: F401
 import flowcraft.connectors.models  # noqa: F401
 from flowcraft.core.config import Settings
 from flowcraft.db.session import database_sessions

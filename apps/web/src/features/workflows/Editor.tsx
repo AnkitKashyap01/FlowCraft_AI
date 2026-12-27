@@ -191,7 +191,7 @@ export function Editor({ workflow, base, session, role, operations, onClose, onU
           <option value="">Choose a node</option>
           {nodes.map((node) => <option key={node.id}>{node.id}</option>)}
         </select></label>
-        {selectedNode && <NodeSettings key={selectedNode.id + ":" + editorReset}
+        {selectedNode && <NodeSettings key={selectedNode.id + ":" + editorReset} workspacePath={workspacePath}
           graph={graph} node={selectedNode} operation={getOperation(operations, selectedNode)}
           operations={operations} editable={editable && !busy} onChange={changeNode}
           signingField={selectedNode.type === "webhook_trigger" ? <WebhookCredentialPicker

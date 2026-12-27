@@ -1,5 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { ConnectionSelect } from "../connections/ConnectionSelect";
+import { ResourcePicker } from "../connections/ResourcePicker";
 import { fieldLabel, getOperation } from "./types";
 import type { Graph, GraphNode, Operation } from "./types";
 
@@ -117,7 +119,7 @@ function upstreamOutputs(graph: Graph, nodeId: string, operations: Operation[]) 
   return outputs.sort();
 }
 
-export function NodeSettings({ graph, node, operation, operations, editable, onChange, onRemove, signingField }: {
+export function NodeSettings({ graph, node, operation, operations, editable, onChange, onRemove, signingField, workspacePath }: {
   graph: Graph;
   node: GraphNode;
   operation: Operation | undefined;
@@ -126,27 +128,37 @@ export function NodeSettings({ graph, node, operation, operations, editable, onC
   onChange: (node: GraphNode) => void;
   onRemove: () => void;
   signingField?: ReactNode;
+  workspacePath: string;
 }) {
   const schema = operation?.input_schema as Schema | undefined;
   const references = upstreamOutputs(graph, node.id, operations);
-  const needsCredential = operation?.credential_type && (node.type !== "http_request" || node.config.auth !== "none");
+  const credential = operation?.credential_type;
+  const needsCredential = credential && (node.type !== "http_request" || node.config.auth !== "none");
+  const oauth = credential === "google" || credential === "microsoft";
   return <div className="node-config">
     <h3>{operation?.label ?? fieldLabel(node.type)}</h3>
     <p className="node-id">{node.id}</p>
-    {needsCredential && <label>Connection ID
+    {oauth && <ConnectionSelect workspacePath={workspacePath} provider={credential} value={node.connection_id ?? ""}
+      editable={editable} onChange={(value) => onChange({ ...node, connection_id: value || null })} />}
+    {needsCredential && !oauth && <label>Connection ID
       <input value={node.connection_id ?? ""} readOnly={!editable} onChange={(event) => {
         onChange({ ...node, connection_id: event.target.value || null });
       }} />
     </label>}
     {signingField}
-    {Object.entries(schema?.properties ?? {}).filter(([name]) => !signingField || name !== "signing_connection_id").map(([name, field]) => <Field key={name}
+    {Object.entries(schema?.properties ?? {}).filter(([name]) => !signingField || name !== "signing_connection_id").map(([name, field]) => <div key={name}>
+      <Field
       label={fieldLabel(name)} schema={field} value={node.config[name]} references={references}
       editable={editable} onChange={(value) => {
         const config = { ...node.config };
         if (value === undefined) delete config[name];
         else config[name] = value;
         onChange({ ...node, config });
-      }} />)}
+      }} />
+      {editable && oauth && node.connection_id && operation?.resource_pickers[name] && mappedValue(node.config[name]) === undefined &&
+        <ResourcePicker workspacePath={workspacePath} node={node} field={name} resource={operation.resource_pickers[name]}
+          onChange={(value) => onChange({ ...node, config: { ...node.config, [name]: value } })} />}
+    </div>)}
     {editable && <button type="button" className="secondary" onClick={onRemove}>Remove node</button>}
   </div>;
 }

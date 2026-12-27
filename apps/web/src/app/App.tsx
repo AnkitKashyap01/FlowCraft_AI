@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { ApiError, api } from "./api";
 import type { Member, Role, Session, Workspace } from "./api";
 import { WorkflowPanel } from "../features/workflows/WorkflowPanel";
+import { ConnectionsPanel } from "../features/connections/ConnectionsPanel";
 
 const roles: Role[] = ["viewer", "editor", "owner"];
 const workspacePath = (id: string) => "/workspaces/" + encodeURIComponent(id);
@@ -106,7 +107,8 @@ function WorkspaceHome({ session }: { session: Session }) {
     api<Workspace[]>("/workspaces").then((rows) => {
       if (!active) return;
       setWorkspaces(rows);
-      setSelectedId(rows[0]?.id ?? "");
+      const preferred = new URLSearchParams(window.location.search).get("workspace");
+      setSelectedId(rows.find((row) => row.id === preferred)?.id ?? rows[0]?.id ?? "");
     }).catch((failure: unknown) => {
       if (active) setError(message(failure));
     }).finally(() => { if (active) setLoading(false); });
@@ -127,6 +129,7 @@ function WorkspaceHome({ session }: { session: Session }) {
         <div className="section-heading"><h2>{selected.name}</h2><span className="role">{selected.role}</span></div>
         {selected.role === "owner" && <Members key={selected.id} session={session} workspace={selected} />}
       </section>
+      <ConnectionsPanel key={"connections:" + selected.id} session={session} workspace={selected} />
       <WorkflowPanel key={selected.id} session={session} workspace={selected} />
     </>}
   </main>;

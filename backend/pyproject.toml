@@ -16,6 +16,8 @@ dependencies = [
     "croniter>=6,<8",
     "jsonschema>=4.25,<5",
     "cryptography>=46,<50",
+    "authlib>=1.6,<2",
+    "httpx>=0.28,<1",
 ]
 
 [project.scripts]

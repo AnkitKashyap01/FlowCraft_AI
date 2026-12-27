@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from flowcraft.api.dependencies import CurrentUser, Db, WriteUser
 from flowcraft.api.errors import ApiError
+from flowcraft.connectors.service import binding_check
 from flowcraft.db.models import Membership
 from flowcraft.orchestration.store import sync_trigger, trigger_binding_issues, trigger_for
 from flowcraft.workflows.catalog import OPERATIONS
@@ -83,10 +84,15 @@ def require_revision(workflow: Workflow, expected: int) -> None:
         raise ApiError(409, "stale_revision", "This draft changed. Reload before saving again.")
 
 
-def workspace_binding(db: Session, workflow: Workflow, node: Node, operation: Operation):
+def workspace_binding(
+    db: Session, workflow: Workflow, node: Node, operation: Operation, user_id: str | None
+):
     trigger_requirements = trigger_binding_issues(db, workflow.workspace_id, node, operation)
     if trigger_requirements is not None:
         return trigger_requirements
+    connector_requirements = binding_check(db, workflow.workspace_id, node, operation, user_id)
+    if connector_requirements is not None:
+        return connector_requirements
     requirements = binding_issues(node, operation)
     if node.type in {"subworkflow", "for_each"}:
         field = "body_workflow_version_id" if node.type == "for_each" else "workflow_version_id"
@@ -119,18 +125,20 @@ def workspace_binding(db: Session, workflow: Workflow, node: Node, operation: Op
     return requirements
 
 
-def validate_workflow(db: Session, workflow: Workflow) -> ValidationReport:
+def validate_workflow(
+    db: Session, workflow: Workflow, user_id: str | None = None
+) -> ValidationReport:
     graph = Graph.model_validate(workflow.graph)
     return validate_graph(
-        graph, lambda node, operation: workspace_binding(db, workflow, node, operation)
+        graph, lambda node, operation: workspace_binding(db, workflow, node, operation, user_id)
     )
 
 
-def workflow_view(db: Session, workflow: Workflow) -> WorkflowView:
+def workflow_view(db: Session, workflow: Workflow, user_id: str) -> WorkflowView:
     return WorkflowView(
         **WorkflowSummary.model_validate(workflow).model_dump(),
         graph=Graph.model_validate(workflow.graph),
-        validation=validate_workflow(db, workflow),
+        validation=validate_workflow(db, workflow, user_id),
     )
 
 
@@ -166,7 +174,7 @@ def create_workflow(
     )
     db.add(workflow)
     db.commit()
-    return workflow_view(db, workflow)
+    return workflow_view(db, workflow, principal.user.id)
 
 
 @router.get("/{workflow_id}")
@@ -174,7 +182,7 @@ def get_workflow(
     workspace_id: str, workflow_id: str, principal: CurrentUser, db: Db
 ) -> WorkflowView:
     require_role(db, workspace_id, principal.user.id)
-    return workflow_view(db, workflow_for(db, workspace_id, workflow_id))
+    return workflow_view(db, workflow_for(db, workspace_id, workflow_id), principal.user.id)
 
 
 @router.patch("/{workflow_id}")
@@ -204,7 +212,7 @@ def edit_workflow(
         if trigger is not None:
             trigger.enabled = False
     db.commit()
-    return workflow_view(db, workflow)
+    return workflow_view(db, workflow, principal.user.id)
 
 
 @router.post("/{workflow_id}/duplicate", status_code=201)
@@ -221,7 +229,7 @@ def duplicate_workflow(
     )
     db.add(draft)
     db.commit()
-    return workflow_view(db, draft)
+    return workflow_view(db, draft, principal.user.id)
 
 
 @router.post("/{workflow_id}/validate")
@@ -235,7 +243,7 @@ def validate_draft(
     require_role(db, workspace_id, principal.user.id)
     workflow = workflow_for(db, workspace_id, workflow_id)
     require_revision(workflow, data.expected_revision)
-    return validate_workflow(db, workflow)
+    return validate_workflow(db, workflow, principal.user.id)
 
 
 @router.post("/{workflow_id}/publish", response_model=VersionView)
@@ -251,7 +259,7 @@ def publish_workflow(
     require_revision(workflow, data.expected_revision)
     if workflow.archived:
         raise ApiError(409, "workflow_archived", "Restore the workflow before publishing.")
-    report = validate_workflow(db, workflow)
+    report = validate_workflow(db, workflow, principal.user.id)
     if not report.ready:
         raise ApiError(422, "workflow_needs_setup", report.requirements[0].message)
     published = db.scalar(

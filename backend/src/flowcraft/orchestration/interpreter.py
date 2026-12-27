@@ -50,6 +50,8 @@ class Interpreter:
                 *[self.run_step(run_id, step, outcomes, unhandled) for step in ready]
             )
             for step, outcome in zip(ready, results, strict=True):
+                if outcome.review_required:
+                    return FinishRequest(run_id, "needs_review")
                 if outcome.aborted:
                     return FinishRequest(run_id, "canceled")
                 outcomes[step.node_id] = outcome
@@ -80,8 +82,9 @@ class Interpreter:
             )
             return StepOutcome(None)
         return await workflow.execute_activity(
-            "flowcraft.step",
+            step.handler,
             request,
+            task_queue=step.queue,
             activity_id="node:" + step.node_id,
             result_type=StepOutcome,
             start_to_close_timeout=timedelta(seconds=step.timeout_seconds),

@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
-from flowcraft.api import auth, hooks, runs, workflows, workspaces
+from flowcraft.api import auth, connections, hooks, runs, workflows, workspaces
 from flowcraft.api.dependencies import Db
 from flowcraft.api.errors import ApiError, install_errors
 from flowcraft.core.config import Settings
@@ -43,6 +43,7 @@ def create_app(settings: Settings | None = None, sessions: sessionmaker | None =
     app.include_router(workflows.router, prefix="/api/v1")
     app.include_router(runs.router, prefix="/api/v1")
     app.include_router(hooks.router, prefix="/api/v1")
+    app.include_router(connections.router, prefix="/api/v1")
 
     @app.get("/healthz", tags=["health"])
     def health(db: Db) -> dict[str, Literal["ok"]]:

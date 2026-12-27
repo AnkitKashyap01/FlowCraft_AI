@@ -4,6 +4,8 @@ from sqlalchemy.orm import sessionmaker
 from temporalio import activity
 
 from flowcraft.api.errors import ApiError
+from flowcraft.connectors.service import OAUTH_KINDS
+from flowcraft.core.config import Settings
 from flowcraft.orchestration.models import NodeRun, utcnow
 from flowcraft.orchestration.store import TERMINAL, authorize_run, record_event, run_for
 from flowcraft.orchestration.wire import FinishRequest, Plan, PlannedStep, StepOutcome, StepRequest
@@ -26,8 +28,9 @@ def problem(code: str) -> dict:
 
 
 class RunActivities:
-    def __init__(self, sessions: sessionmaker):
+    def __init__(self, sessions: sessionmaker, settings: Settings | None = None):
         self.sessions = sessions
+        self.settings = settings or Settings()
 
     @activity.defn(name="flowcraft.plan")
     def plan(self, run_id: str) -> Plan:
@@ -56,6 +59,7 @@ class RunActivities:
             steps = []
             for node in graph.nodes:
                 operation = OPERATIONS[(node.type, node.version, node.operation)]
+                connector = operation.credential in OAUTH_KINDS
                 steps.append(
                     PlannedStep(
                         node_id=node.id,
@@ -66,7 +70,11 @@ class RunActivities:
                             if edge.target == node.id
                         ],
                         timeout_seconds=operation.timeout_seconds,
-                        attempts=operation.retry_attempts,
+                        attempts=max(2, operation.retry_attempts)
+                        if connector
+                        else operation.retry_attempts,
+                        handler="flowcraft.connector" if connector else "flowcraft.step",
+                        queue=self.settings.temporal_connector_queue if connector else None,
                     )
                 )
             return Plan(steps)
@@ -141,7 +149,11 @@ class RunActivities:
             run = run_for(db, request.run_id, lock=True)
             if run.status in TERMINAL:
                 return
-            run.status = "canceled" if run.cancel_requested else request.status
+            run.status = (
+                "canceled"
+                if run.cancel_requested and request.status != "needs_review"
+                else request.status
+            )
             run.error = problem(request.code) if request.code and run.status == "failed" else None
             run.finished_at = utcnow()
             record_event(db, run, "run_" + run.status, error=run.error)
