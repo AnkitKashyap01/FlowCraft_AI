@@ -1,0 +1,9 @@
+.approval-inbox { margin-top: 20px; }
+.approval-inbox > summary { cursor: pointer; font-size: 18px; font-weight: 700; }
+.approval-inbox[open] > summary { margin-bottom: 12px; }
+.approval-request { border-top: 1px solid var(--line); padding: 12px 0; }
+.approval-request pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface-muted); padding: 10px; border-radius: var(--radius-sm); }
+.approval-request form { display: grid; gap: 8px; max-width: 500px; }
+.reviewer-picker { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 10px; }
+.reviewer-picker > label { display: flex; align-items: center; gap: 8px; }
+.reviewer-picker input { width: auto; min-height: 0; }

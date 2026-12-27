@@ -1,0 +1,17 @@
+.connections-panel { margin-top: 20px; }
+.connections-panel > summary { cursor: pointer; font-size: 18px; font-weight: 700; }
+.connections-panel[open] > summary { margin-bottom: 12px; }
+.connections-list { list-style: none; padding: 0; margin: 0 0 14px; }
+.connections-list li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.connection-summary { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.connections-list .editor-actions { margin-top: 8px; }
+.connections-list small { color: var(--muted); }
+.connection-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 8px; }
+.connection-form label.inline-check { display: flex; align-items: center; padding: 8px; }
+.connection-form label.inline-check input { min-height: auto; width: auto; }
+.resource-picker { margin-top: -8px; }
+.resource-picker button { padding-left: 0; font-size: 13px; }
+.resource-picker small { display: block; }
+.credential-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.credential-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.credential-types button { justify-content: start; text-align: left; }

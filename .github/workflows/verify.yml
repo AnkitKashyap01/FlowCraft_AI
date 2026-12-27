@@ -1,0 +1,52 @@
+name: Verify FlowCraft AI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  local-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install browser test dependencies
+        run: |
+          npm install --global pnpm@10.28.2
+          pnpm install --frozen-lockfile
+          pnpm --filter @flowcraft/web exec playwright install --with-deps chromium
+      - name: Check frontend types and JavaScript limits
+        run: pnpm test
+      - name: Start the Compose stack
+        run: |
+          python scripts/bootstrap.py
+          python -c 'from pathlib import Path; p = Path(".env"); p.write_text(p.read_text().replace("LLM_PROVIDER=\n", "LLM_PROVIDER=fixture\n"))'
+          python scripts/project.py start
+          python scripts/project.py health
+      - name: Bootstrap an owner
+        run: |
+          printf '%s\n%s\n' 'workflow-test-password' 'workflow-test-password' |
+            docker compose exec -T api flowcraft bootstrap-owner --name 'CI Owner' --email ci-owner@example.com --workspace 'CI'
+      - name: Test workflows in the browser
+        env:
+          PLAYWRIGHT_AI_FIXTURE: "1"
+        run: pnpm --filter @flowcraft/web test:e2e
+      - name: Verify restoring the application database
+        run: |
+          docker compose exec -T postgres pg_dump -U flowcraft -n public -Fc -f /tmp/flowcraft.dump flowcraft
+          docker compose exec -T postgres createdb -U flowcraft flowcraft_restore
+          docker compose exec -T postgres psql -U flowcraft -d flowcraft_restore -v ON_ERROR_STOP=1 -c "DROP SCHEMA public"
+          docker compose exec -T postgres pg_restore -U flowcraft --exit-on-error --no-owner -d flowcraft_restore /tmp/flowcraft.dump
+          docker compose exec -T postgres psql -U flowcraft -d flowcraft_restore -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM workflow_versions'
+      - name: Diagnose startup failures
+        if: failure()
+        run: docker compose ps
+      - name: Stop the stack
+        if: always()
+        run: docker compose down --volumes

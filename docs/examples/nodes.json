@@ -1,0 +1,421 @@
+[
+  {
+    "id": "start_manual",
+    "type": "manual_trigger",
+    "version": 1,
+    "config": {}
+  },
+  {
+    "id": "start_weekday",
+    "type": "schedule_trigger",
+    "version": 1,
+    "config": {
+      "cron": "0 9 * * 1-5",
+      "timezone": "Asia/Kolkata",
+      "overlap": "skip"
+    }
+  },
+  {
+    "id": "start_webhook",
+    "type": "webhook_trigger",
+    "version": 1,
+    "config": {
+      "signing_connection_id": "conn_webhook",
+      "delivery_id_header": "X-Delivery-ID"
+    }
+  },
+  {
+    "id": "read_sales",
+    "type": "google_sheets",
+    "version": 1,
+    "operation": "read_range",
+    "connection_id": "conn_google",
+    "config": {
+      "spreadsheet_id": "sales_book",
+      "range": "Sales!A1:D100"
+    }
+  },
+  {
+    "id": "find_mail",
+    "type": "gmail",
+    "version": 1,
+    "operation": "search_messages",
+    "connection_id": "conn_google",
+    "config": {
+      "query": "is:unread subject:support"
+    }
+  },
+  {
+    "id": "list_drive",
+    "type": "google_drive",
+    "version": 1,
+    "operation": "list_files",
+    "connection_id": "conn_google",
+    "config": {
+      "folder_id": "reports_folder"
+    }
+  },
+  {
+    "id": "create_event",
+    "type": "google_calendar",
+    "version": 1,
+    "operation": "create_event",
+    "connection_id": "conn_google",
+    "config": {
+      "calendar_id": "primary",
+      "title": "Review sales",
+      "start_at": "2030-01-07T09:00:00+05:30",
+      "end_at": "2030-01-07T09:30:00+05:30",
+      "timezone": "Asia/Kolkata"
+    }
+  },
+  {
+    "id": "create_doc",
+    "type": "google_docs",
+    "version": 1,
+    "operation": "create_document",
+    "connection_id": "conn_google",
+    "config": {
+      "title": "Weekly sales report"
+    }
+  },
+  {
+    "id": "send_report",
+    "type": "outlook",
+    "version": 1,
+    "operation": "send_email",
+    "connection_id": "conn_microsoft",
+    "config": {
+      "to": [
+        "manager@example.com"
+      ],
+      "subject": "Weekly sales report",
+      "body": {
+        "$ref": "summarize.summary"
+      }
+    }
+  },
+  {
+    "id": "append_excel",
+    "type": "excel_online",
+    "version": 1,
+    "operation": "append_table_rows",
+    "connection_id": "conn_microsoft",
+    "config": {
+      "drive_id": "drive_sales",
+      "workbook_id": "workbook_sales",
+      "table_id": "table_reports",
+      "rows": [
+        [
+          "Weekly sales",
+          "Sent"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "list_onedrive",
+    "type": "onedrive",
+    "version": 1,
+    "operation": "list_items",
+    "connection_id": "conn_microsoft",
+    "config": {
+      "drive_id": "drive_sales",
+      "folder_id": "folder_reports"
+    }
+  },
+  {
+    "id": "notify_teams",
+    "type": "microsoft_teams",
+    "version": 1,
+    "operation": "post_channel_message",
+    "connection_id": "conn_microsoft",
+    "config": {
+      "team_id": "team_support",
+      "channel_id": "channel_triage",
+      "text": "A support case was created."
+    }
+  },
+  {
+    "id": "log_sharepoint",
+    "type": "sharepoint",
+    "version": 1,
+    "operation": "create_item",
+    "connection_id": "conn_microsoft",
+    "config": {
+      "site_id": "site_ops",
+      "list_id": "list_archive",
+      "fields": {
+        "Title": "Weekly file import"
+      }
+    }
+  },
+  {
+    "id": "is_urgent",
+    "type": "if",
+    "version": 1,
+    "config": {
+      "condition": {
+        "op": "eq",
+        "left": {
+          "$ref": "input.priority"
+        },
+        "right": "urgent"
+      }
+    }
+  },
+  {
+    "id": "filter_sales",
+    "type": "filter",
+    "version": 1,
+    "config": {
+      "items": {
+        "$ref": "input.rows"
+      },
+      "condition": {
+        "op": "gt",
+        "left": {
+          "$ref": "input.amount"
+        },
+        "right": 0
+      }
+    }
+  },
+  {
+    "id": "map_fields",
+    "type": "set_fields",
+    "version": 1,
+    "config": {
+      "mode": "merge",
+      "fields": {
+        "status": "reviewed"
+      }
+    }
+  },
+  {
+    "id": "process_rows",
+    "type": "for_each",
+    "version": 1,
+    "config": {
+      "items": {
+        "$ref": "input.rows"
+      },
+      "body_workflow_version_id": "wfv_process_row",
+      "max_items": 100,
+      "concurrency": 4
+    }
+  },
+  {
+    "id": "split_sources",
+    "type": "parallel_split",
+    "version": 1,
+    "config": {
+      "branches": [
+        "google",
+        "microsoft"
+      ],
+      "join_node_id": "join_files"
+    }
+  },
+  {
+    "id": "join_files",
+    "type": "join",
+    "version": 1,
+    "config": {
+      "split_node_id": "split_sources",
+      "failure_policy": "collect"
+    }
+  },
+  {
+    "id": "wait_followup",
+    "type": "wait",
+    "version": 1,
+    "config": {
+      "mode": "duration",
+      "seconds": 3600
+    }
+  },
+  {
+    "id": "review_email",
+    "type": "approval",
+    "version": 1,
+    "config": {
+      "title": "Approve the weekly report email",
+      "reviewer_user_ids": [
+        "user_manager"
+      ],
+      "expires_in_seconds": 86400,
+      "review": {
+        "to": [
+          "manager@example.com"
+        ],
+        "subject": "Weekly sales report",
+        "body": {
+          "$ref": "summarize.summary"
+        }
+      }
+    }
+  },
+  {
+    "id": "normalize_data",
+    "type": "subworkflow",
+    "version": 1,
+    "config": {
+      "workflow_version_id": "wfv_normalize",
+      "input": {
+        "rows": {
+          "$ref": "input.rows"
+        }
+      }
+    }
+  },
+  {
+    "id": "calculate_total",
+    "type": "code",
+    "version": 1,
+    "config": {
+      "source": "function transform(input) { return { total: input.rows.reduce((sum, row) => sum + row.amount, 0) }; }",
+      "input": {
+        "rows": {
+          "$ref": "input.rows"
+        }
+      },
+      "timeout_ms": 1000
+    }
+  },
+  {
+    "id": "summarize",
+    "type": "ai_agent",
+    "version": 1,
+    "config": {
+      "task": "Summarize the supplied sales rows in a short paragraph.",
+      "input": {
+        "rows": {
+          "$ref": "read_sales.rows"
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "additionalProperties": false
+      },
+      "tools": [],
+      "max_steps": 6,
+      "timeout_seconds": 60
+    }
+  },
+  {
+    "id": "notify_slack",
+    "type": "slack",
+    "version": 1,
+    "operation": "post_message",
+    "connection_id": "conn_slack",
+    "config": {
+      "channel_id": "channel_ops",
+      "text": "The report is ready."
+    }
+  },
+  {
+    "id": "create_notion_page",
+    "type": "notion",
+    "version": 1,
+    "operation": "create_page",
+    "connection_id": "conn_notion",
+    "config": {
+      "data_source_id": "source_reports",
+      "properties": {
+        "Name": {
+          "title": [
+            {
+              "text": {
+                "content": "Weekly report"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "create_github_issue",
+    "type": "github",
+    "version": 1,
+    "operation": "create_issue",
+    "connection_id": "conn_github",
+    "config": {
+      "owner": "example-org",
+      "repo": "support",
+      "title": "Review failed import",
+      "body": "See the execution record."
+    }
+  },
+  {
+    "id": "create_jira_issue",
+    "type": "jira_cloud",
+    "version": 1,
+    "operation": "create_issue",
+    "connection_id": "conn_jira",
+    "config": {
+      "project_key": "SUP",
+      "issue_type_id": "10001",
+      "summary": "Investigate customer report"
+    }
+  },
+  {
+    "id": "create_trello_card",
+    "type": "trello",
+    "version": 1,
+    "operation": "create_card",
+    "connection_id": "conn_trello",
+    "config": {
+      "list_id": "list_incoming",
+      "name": "Review weekly report"
+    }
+  },
+  {
+    "id": "notify_discord",
+    "type": "discord",
+    "version": 1,
+    "operation": "post_message",
+    "connection_id": "conn_discord",
+    "config": {
+      "text": "The weekly report is available."
+    }
+  },
+  {
+    "id": "fetch_status",
+    "type": "http_request",
+    "version": 1,
+    "operation": "request",
+    "config": {
+      "method": "GET",
+      "url": "https://api.example.com/status",
+      "auth": "none",
+      "response_fields": [
+        "status"
+      ]
+    }
+  },
+  {
+    "id": "send_smtp",
+    "type": "smtp_email",
+    "version": 1,
+    "operation": "send_email",
+    "connection_id": "conn_smtp",
+    "config": {
+      "to": [
+        "ops@example.com"
+      ],
+      "subject": "Workflow complete",
+      "body": "The scheduled import finished.",
+      "format": "text"
+    }
+  }
+]
