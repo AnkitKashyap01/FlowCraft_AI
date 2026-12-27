@@ -13,7 +13,7 @@ from flowcraft.ai.reasoning import Reasoner
 from flowcraft.api.errors import ApiError
 from flowcraft.approvals.models import Approval
 from flowcraft.approvals.service import expire_approval, guard_write, new_approval
-from flowcraft.connectors.service import OAUTH_KINDS, binding_check
+from flowcraft.connectors.service import CONNECTOR_KINDS, binding_check, performs_write
 from flowcraft.core.config import Settings
 from flowcraft.orchestration.control_logic import current_input
 from flowcraft.orchestration.controls import ControlActivities
@@ -29,7 +29,7 @@ from flowcraft.workflows.validation import references
 class ToolCall(Contract):
     node_type: Identifier
     operation: Identifier
-    connection_id: Identifier
+    connection_id: Identifier | None = None
     config: dict = Field(default_factory=dict)
 
 
@@ -169,7 +169,7 @@ class AgentActivities:
         tools = []
         for granted in config["tools"]:
             operation = OPERATIONS.get((granted["node_type"], 1, granted["operation"]))
-            if operation is None or operation.credential not in OAUTH_KINDS:
+            if operation is None or operation.credential not in CONNECTOR_KINDS:
                 continue
             tools.append(
                 {
@@ -221,7 +221,7 @@ class AgentActivities:
             ),
             None,
         )
-        if grant is None or spec is None or spec.credential not in OAUTH_KINDS:
+        if grant is None or spec is None or spec.credential not in CONNECTOR_KINDS:
             raise ApiError(
                 403,
                 "ai_tool_not_allowed",
@@ -229,7 +229,8 @@ class AgentActivities:
             )
         if any(references(call.config)):
             raise ApiError(422, "ai_tool_invalid_input", "Tool arguments must use resolved values.")
-        if spec.access == "write":
+        writes = performs_write(spec, call.config)
+        if writes:
             guard_write(db, run, node_run.node_id, call.config)
         node = Node(
             id="tool-" + uuid4().hex,
@@ -251,7 +252,7 @@ class AgentActivities:
         state["pending"] = node.id
         node_run.state = state
         node_run.status = "waiting"
-        if spec.access == "write" and grant["require_approval"]:
+        if writes and grant["require_approval"]:
             approval = new_approval(
                 db,
                 run,

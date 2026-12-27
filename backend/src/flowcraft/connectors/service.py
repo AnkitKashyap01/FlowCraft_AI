@@ -5,18 +5,22 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from flowcraft.api.errors import ApiError
+from flowcraft.connectors.destinations import HTTPAdapter, HttpDestination, checked_url
+from flowcraft.connectors.extra import EXTRA_KINDS, ExtraAdapter
 from flowcraft.connectors.google import GoogleAdapter
 from flowcraft.connectors.http import ProviderError, ProviderHTTP
 from flowcraft.connectors.microsoft import MicrosoftAdapter
 from flowcraft.connectors.models import Connection, ConnectionGrant
 from flowcraft.connectors.oauth import has_scope, provider_config, refresh
 from flowcraft.connectors.secrets import decrypt_secret, encrypt_secret
+from flowcraft.connectors.smtp import SMTPAdapter
 from flowcraft.core.config import Settings
 from flowcraft.workflows.operation import Operation
 from flowcraft.workflows.schemas import Node, Requirement
 from flowcraft.workspaces.access import Role, require_role
 
 OAUTH_KINDS = {"google", "microsoft"}
+CONNECTOR_KINDS = OAUTH_KINDS | EXTRA_KINDS
 
 
 def connection_for(db: Session, workspace_id: str, connection_id: str, *, lock=False) -> Connection:
@@ -46,8 +50,22 @@ def binding_check(
     operation: Operation,
     user_id: str | None,
 ) -> list[Requirement] | None:
-    if operation.credential not in OAUTH_KINDS:
+    if operation.credential not in CONNECTOR_KINDS:
         return None
+    if node.type == "http_request":
+        auth = node.config.get("auth")
+        url = node.config.get("url")
+        if isinstance(url, str):
+            try:
+                checked_url(url, approved_hosts(db, workspace_id), tls_only=auth != "none")
+            except ProviderError as error:
+                return [
+                    Requirement(
+                        code=error.code, message=error.message, node_id=node.id, field="url"
+                    )
+                ]
+        if auth == "none":
+            return []
     connection = db.get(Connection, node.connection_id) if node.connection_id else None
     code = "connection_required"
     message = f"Select an accessible {operation.credential.title()} connection."
@@ -62,7 +80,7 @@ def binding_check(
         elif connection.disconnected_at is not None or connection.status != "ready":
             code = "connection_needs_setup"
             message = "Reconnect this account before running the workflow."
-        elif not has_scope(
+        elif connection.kind in OAUTH_KINDS and not has_scope(
             connection.kind,
             connection.scopes,
             node.type,
@@ -71,6 +89,13 @@ def binding_check(
         ):
             code = "connection_permission_required"
             message = "Reauthorize this connection with permission for the selected operation."
+        elif (
+            connection.kind == "http"
+            and isinstance(auth := node.config.get("auth"), str)
+            and auth not in connection.scopes
+        ):
+            code = "connection_type_mismatch"
+            message = "Select an HTTP credential for the specified authentication mode."
         else:
             return []
     return [Requirement(code=code, node_id=node.id, field="connection_id", message=message)]
@@ -95,3 +120,41 @@ def adapter_for(kind: str, client: httpx.Client, token: str, *, writes=False):
     if kind == "microsoft":
         return MicrosoftAdapter(http)
     raise ProviderError("unsupported_provider", "This connection type is unavailable.")
+
+
+def approved_hosts(db: Session, workspace_id: str) -> set[str]:
+    return set(
+        db.scalars(select(HttpDestination.host).where(HttpDestination.workspace_id == workspace_id))
+    )
+
+
+def credential_material(settings: Settings, connection: Connection | None) -> dict:
+    if connection is None:
+        return {}
+    if connection.kind in OAUTH_KINDS:
+        return {"access_token": access_token(settings, connection)}
+    if connection.disconnected_at is not None or connection.status != "ready":
+        raise ApiError(409, "connection_needs_setup", "Reconnect this account before use.")
+    return decrypt_secret(settings, connection.encrypted_secret)
+
+
+def operation_adapter(
+    kind: str, client: httpx.Client, credentials: dict, *, writes=False, hosts=None
+):
+    if kind in OAUTH_KINDS:
+        return adapter_for(kind, client, credentials["access_token"], writes=writes)
+    if kind == "http":
+        return HTTPAdapter(credentials, hosts or set())
+    if kind == "smtp":
+        return SMTPAdapter(credentials)
+    if kind in EXTRA_KINDS:
+        return ExtraAdapter(
+            ProviderHTTP(client, credentials.get("token", ""), writes=writes), kind, credentials
+        )
+    raise ProviderError("unsupported_provider", "This connection type is unavailable.")
+
+
+def performs_write(operation: Operation, config: dict) -> bool:
+    if operation.node_type == "http_request":
+        return config.get("method") not in ("GET", "HEAD", "OPTIONS")
+    return operation.access == "write"

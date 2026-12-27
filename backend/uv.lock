@@ -504,6 +504,7 @@ dependencies = [
     { name = "sqlalchemy" },
     { name = "temporalio" },
     { name = "tzdata" },
+    { name = "urllib3" },
     { name = "uvicorn" },
 ]
 
@@ -532,6 +533,7 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.0,<3" },
     { name = "temporalio", specifier = ">=1.15,<2" },
     { name = "tzdata", specifier = ">=2025.2" },
+    { name = "urllib3", specifier = ">=2.2,<3" },
     { name = "uvicorn", specifier = ">=0.35,<1" },
 ]
 

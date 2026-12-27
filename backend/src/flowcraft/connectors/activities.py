@@ -11,7 +11,16 @@ from flowcraft.approvals.models import Approval
 from flowcraft.approvals.service import guard_write
 from flowcraft.artifacts.storage import ArtifactStore
 from flowcraft.connectors.http import ProviderError
-from flowcraft.connectors.service import access_token, adapter_for, binding_check, connection_for
+from flowcraft.connectors.service import (
+    OAUTH_KINDS,
+    access_token,
+    approved_hosts,
+    binding_check,
+    connection_for,
+    credential_material,
+    operation_adapter,
+    performs_write,
+)
 from flowcraft.core.config import Settings
 from flowcraft.orchestration.models import ActionAttempt, NodeRun, utcnow
 from flowcraft.orchestration.store import authorize_run, record_event, run_for
@@ -65,7 +74,7 @@ class ConnectorActivities:
                 )
             )
             spec = OPERATIONS[(node.type, node.version, node.operation)]
-            writes = spec.access == "write"
+            writes = True
             try:
                 authorize_run(db, run)
                 if invocation and invocation.approval_id:
@@ -98,10 +107,22 @@ class ConnectorActivities:
                 config = spec.config.model_validate(
                     resolve_inputs(node.config, incoming, results)
                 ).model_dump(mode="json")
+                writes = performs_write(spec, config)
                 if writes:
                     guard_write(db, run, node.id, config)
-                connection = connection_for(db, run.workspace_id, node.connection_id, lock=True)
-                token = access_token(self.settings, connection)
+                kind = spec.credential
+                connection = (
+                    None
+                    if kind == "http" and config["auth"] == "none"
+                    else connection_for(
+                        db,
+                        run.workspace_id,
+                        node.connection_id,
+                        lock=True,
+                    )
+                )
+                material = credential_material(self.settings, connection)
+                hosts = approved_hosts(db, run.workspace_id) if kind == "http" else None
             except (ValidationError, MappingError):
                 return self.finish(
                     db,
@@ -119,11 +140,11 @@ class ConnectorActivities:
             artifacts = ArtifactStore(db, self.settings.artifact_directory, run.workspace_id)
             try:
                 with httpx.Client(timeout=12, trust_env=False, transport=self.transport) as client:
-                    adapter = adapter_for(connection.kind, client, token, writes=writes)
+                    adapter = operation_adapter(kind, client, material, writes=writes, hosts=hosts)
                     try:
                         result = adapter.execute(node.type, spec.name, config, artifacts)
                     except ProviderError as error:
-                        if error.code != "connection_expired":
+                        if error.code != "connection_expired" or kind not in OAUTH_KINDS:
                             raise
                         connection = connection_for(
                             db, run.workspace_id, node.connection_id, lock=True
@@ -131,7 +152,9 @@ class ConnectorActivities:
                         db.refresh(connection)
                         token = access_token(self.settings, connection, force_refresh=True)
                         db.commit()
-                        result = adapter_for(connection.kind, client, token, writes=writes).execute(
+                        result = operation_adapter(
+                            kind, client, {"access_token": token}, writes=writes
+                        ).execute(
                             node.type,
                             spec.name,
                             config,
@@ -143,7 +166,7 @@ class ConnectorActivities:
                     error.retryable
                     and not writes
                     and activity.in_activity()
-                    and activity.info().attempt < spec.retry_attempts
+                    and activity.info().attempt < (3 if kind == "http" else spec.retry_attempts)
                 ):
                     raise ApplicationError(error.message, type=error.code) from None
                 return self.finish(db, request, error=error.payload(), review=error.uncertain)

@@ -5,7 +5,7 @@ import { errorMessage, fieldLabel } from "../workflows/types";
 import type { GraphNode } from "../workflows/types";
 
 type Page = components["schemas"]["ResourcePage"];
-const parents = ["spreadsheet_id", "drive_id", "folder_id", "workbook_id", "team_id", "site_id", "query"];
+const parents = ["spreadsheet_id", "drive_id", "folder_id", "workbook_id", "team_id", "board_id", "site_id", "query"];
 
 export function ResourcePicker({ workspacePath, node, field, resource, onChange }: {
   workspacePath: string;

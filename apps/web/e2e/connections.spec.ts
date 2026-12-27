@@ -9,7 +9,7 @@ test("retains a connection setup requirement in the same draft", async ({ page }
   await page.getByLabel("Email", { exact: true }).fill(`accounts-${suffix}@example.com`);
   await page.getByLabel("Password").fill("test-passphrase-only");
   await page.getByRole("button", { name: "Create workspace", exact: true }).click();
-  await page.locator(".connections-panel summary").click();
+  await page.locator(".connections-panel > summary").click();
   await page.getByLabel("Connection label").fill("Demo Google");
   await page.getByRole("button", { name: "Add connection" }).click();
   await expect(page.getByText("Demo Google", { exact: true })).toBeVisible();

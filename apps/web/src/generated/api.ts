@@ -402,6 +402,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/connections/{connection_id}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace Credentials */
+        put: operations["replace_credentials_api_v1_workspaces__workspace_id__connections__connection_id__credentials_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/http-destinations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Destinations */
+        get: operations["list_destinations_api_v1_workspaces__workspace_id__http_destinations_get"];
+        /** Approve Destination */
+        put: operations["approve_destination_api_v1_workspaces__workspace_id__http_destinations_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/http-destinations/{host}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Destination */
+        delete: operations["remove_destination_api_v1_workspaces__workspace_id__http_destinations__host__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/connections/{connection_id}/oauth/start": {
         parameters: {
             query?: never;
@@ -678,9 +730,13 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "google" | "microsoft";
+            provider: "google" | "microsoft" | "slack" | "notion" | "github" | "jira" | "trello" | "discord_webhook" | "http" | "smtp";
             /** Label */
             label: string;
+            /** Credentials */
+            credentials?: {
+                [key: string]: string;
+            };
         };
         /** ConnectionView */
         ConnectionView: {
@@ -708,6 +764,13 @@ export interface components {
             /** Workspace Id */
             workspace_id: string;
         };
+        /** CredentialsEdit */
+        CredentialsEdit: {
+            /** Credentials */
+            credentials: {
+                [key: string]: string;
+            };
+        };
         /** Decision */
         Decision: {
             /**
@@ -720,6 +783,11 @@ export interface components {
              * @default
              */
             note: string;
+        };
+        /** Destination */
+        Destination: {
+            /** Host */
+            host: string;
         };
         /** DraftCreate */
         DraftCreate: {
@@ -2198,6 +2266,138 @@ export interface operations {
             };
         };
     };
+    replace_credentials_api_v1_workspaces__workspace_id__connections__connection_id__credentials_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialsEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_destinations_api_v1_workspaces__workspace_id__http_destinations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_destination_api_v1_workspaces__workspace_id__http_destinations_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Destination"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Destination"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_destination_api_v1_workspaces__workspace_id__http_destinations__host__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_oauth_api_v1_workspaces__workspace_id__connections__connection_id__oauth_start_post: {
         parameters: {
             query?: never;
@@ -2373,6 +2573,7 @@ export interface operations {
                 folder_id?: string | null;
                 workbook_id?: string | null;
                 team_id?: string | null;
+                board_id?: string | null;
                 site_id?: string | null;
                 query?: string | null;
             };

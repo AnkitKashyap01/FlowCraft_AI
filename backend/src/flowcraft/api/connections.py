@@ -1,24 +1,30 @@
 from datetime import datetime, timedelta
 from secrets import token_urlsafe
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Query
 from fastapi.responses import RedirectResponse
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field, SecretStr
 from sqlalchemy import delete, select
 
 from flowcraft.api.dependencies import Config, CurrentUser, Db, WriteUser, hash_token
 from flowcraft.api.errors import ApiError
+from flowcraft.connectors.credentials import validated_credentials
+from flowcraft.connectors.destinations import HttpDestination, host_name
 from flowcraft.connectors.http import ProviderError
 from flowcraft.connectors.models import Connection, ConnectionGrant, OAuthState
 from flowcraft.connectors.oauth import Provider, exchange_code, provider_config
 from flowcraft.connectors.secrets import decrypt_secret, encrypt_secret
 from flowcraft.connectors.service import (
+    CONNECTOR_KINDS,
     OAUTH_KINDS,
-    access_token,
     adapter_for,
+    approved_hosts,
     can_use,
     connection_for,
+    credential_material,
+    operation_adapter,
 )
 from flowcraft.orchestration.models import utcnow
 from flowcraft.workflows.schemas import Contract, GraphName
@@ -29,8 +35,28 @@ WORKSPACE = "/workspaces/{workspace_id}/connections"
 
 
 class ConnectionCreate(Contract):
-    provider: Provider
+    provider: Literal[
+        "google",
+        "microsoft",
+        "slack",
+        "notion",
+        "github",
+        "jira",
+        "trello",
+        "discord_webhook",
+        "http",
+        "smtp",
+    ]
     label: GraphName
+    credentials: dict[str, SecretStr] = Field(default_factory=dict, max_length=10)
+
+
+class CredentialsEdit(Contract):
+    credentials: dict[str, SecretStr] = Field(max_length=10)
+
+
+class Destination(Contract):
+    host: str = Field(min_length=1, max_length=253)
 
 
 class ConnectionView(Contract):
@@ -74,7 +100,7 @@ def list_connections(workspace_id: str, principal: CurrentUser, db: Db) -> list[
         select(Connection)
         .where(
             Connection.workspace_id == workspace_id,
-            Connection.kind.in_(OAUTH_KINDS),
+            Connection.kind.in_(CONNECTOR_KINDS),
         )
         .order_by(Connection.label, Connection.id)
     ).all()
@@ -91,6 +117,7 @@ def create_connection(
     data: ConnectionCreate,
     principal: WriteUser,
     db: Db,
+    settings: Config,
 ) -> ConnectionView:
     require_role(db, workspace_id, principal.user.id, Role.OWNER)
     connection = Connection(
@@ -101,9 +128,71 @@ def create_connection(
         encrypted_secret="",
         status="needs_setup",
     )
+    if data.provider not in OAUTH_KINDS:
+        configure_credentials(connection, settings, data.credentials)
+    elif data.credentials:
+        raise ApiError(422, "invalid_credentials", "Authorize this provider through OAuth.")
     db.add(connection)
     db.commit()
     return ConnectionView.model_validate(connection)
+
+
+def configure_credentials(connection, settings, data):
+    if connection.kind not in CONNECTOR_KINDS - OAUTH_KINDS:
+        raise ApiError(422, "unsupported_provider", "Authorize this provider through OAuth.")
+    values = validated_credentials(connection.kind, data)
+    connection.encrypted_secret = encrypt_secret(settings, values)
+    connection.status = "ready"
+    connection.disconnected_at = None
+    connection.last_checked_at = None
+    connection.account_label = None
+    connection.scopes = [values["auth"]] if connection.kind == "http" else []
+
+
+@router.put(WORKSPACE + "/{connection_id}/credentials")
+def replace_credentials(
+    workspace_id: str,
+    connection_id: str,
+    data: CredentialsEdit,
+    principal: WriteUser,
+    db: Db,
+    settings: Config,
+) -> ConnectionView:
+    require_role(db, workspace_id, principal.user.id, Role.OWNER)
+    connection = connection_for(db, workspace_id, connection_id, lock=True)
+    configure_credentials(connection, settings, data.credentials)
+    db.commit()
+    return ConnectionView.model_validate(connection)
+
+
+@router.get("/workspaces/{workspace_id}/http-destinations")
+def list_destinations(workspace_id: str, principal: CurrentUser, db: Db) -> list[str]:
+    require_role(db, workspace_id, principal.user.id)
+    return sorted(approved_hosts(db, workspace_id))
+
+
+@router.put("/workspaces/{workspace_id}/http-destinations")
+def approve_destination(
+    workspace_id: str, data: Destination, principal: WriteUser, db: Db
+) -> Destination:
+    require_role(db, workspace_id, principal.user.id, Role.OWNER)
+    try:
+        host = host_name(data.host)
+    except (UnicodeError, ValueError) as error:
+        raise ApiError(422, "invalid_destination", "Enter a public domain name.") from error
+    if db.get(HttpDestination, (workspace_id, host)) is None:
+        db.add(HttpDestination(workspace_id=workspace_id, host=host))
+        db.commit()
+    return Destination(host=host)
+
+
+@router.delete("/workspaces/{workspace_id}/http-destinations/{host}", status_code=204)
+def remove_destination(workspace_id: str, host: str, principal: WriteUser, db: Db) -> None:
+    require_role(db, workspace_id, principal.user.id, Role.OWNER)
+    destination = db.get(HttpDestination, (workspace_id, host))
+    if destination is not None:
+        db.delete(destination)
+        db.commit()
 
 
 @router.post(WORKSPACE + "/{connection_id}/oauth/start")
@@ -220,15 +309,16 @@ def test_connection(
     connection = connection_for(db, workspace_id, connection_id, lock=True)
     if not can_use(db, connection, principal.user.id, role):
         raise ApiError(404, "connection_not_found", "An accessible connection was not found.")
-    if connection.kind not in OAUTH_KINDS:
-        raise ApiError(422, "unsupported_provider", "Choose an OAuth connection.")
+    if connection.kind not in CONNECTOR_KINDS:
+        raise ApiError(422, "unsupported_provider", "Choose a supported connection.")
     connection.last_checked_at = utcnow()
     try:
-        token = access_token(settings, connection)
+        material = credential_material(settings, connection)
+        hosts = approved_hosts(db, workspace_id) if connection.kind == "http" else None
         with httpx.Client(timeout=12, trust_env=False) as http:
-            connection.account_label = adapter_for(connection.kind, http, token).test_connection()[
-                :320
-            ]
+            connection.account_label = operation_adapter(
+                connection.kind, http, material, hosts=hosts
+            ).test_connection()[:320]
     except ApiError as error:
         if error.code == "connection_expired":
             connection.status = "needs_setup"
@@ -292,6 +382,7 @@ def discover_resources(
     folder_id: str | None = Query(default=None, max_length=200),
     workbook_id: str | None = Query(default=None, max_length=200),
     team_id: str | None = Query(default=None, max_length=200),
+    board_id: str | None = Query(default=None, max_length=200),
     site_id: str | None = Query(default=None, max_length=200),
     query: str | None = Query(default=None, max_length=200),
 ) -> ResourcePage:
@@ -305,14 +396,17 @@ def discover_resources(
         "folder_id": folder_id,
         "workbook_id": workbook_id,
         "team_id": team_id,
+        "board_id": board_id,
         "site_id": site_id,
         "query": query,
     }
-    token = access_token(settings, connection)
+    if connection.kind in {"smtp", "http"}:
+        raise ApiError(422, "resources_unavailable", "This connection has no resource picker.")
+    material = credential_material(settings, connection)
     db.commit()
     try:
         with httpx.Client(timeout=12, trust_env=False) as http:
-            result = adapter_for(connection.kind, http, token).discover_resources(
+            result = operation_adapter(connection.kind, http, material).discover_resources(
                 resource_type, config, cursor
             )
         return ResourcePage.model_validate(result)
