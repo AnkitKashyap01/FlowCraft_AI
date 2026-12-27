@@ -35,6 +35,7 @@ class Run(Base):
         UniqueConstraint("trigger_id", "dedup_key", name="unique_trigger_delivery"),
         Index("ix_runs_workspace_cursor", "workspace_id", "created_at", "id"),
         Index("ix_runs_trigger_status", "trigger_id", "status"),
+        Index("ix_runs_retry_source", "retry_of_run_id", unique=True),
     )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
@@ -50,6 +51,10 @@ class Run(Base):
     mode: Mapped[str] = mapped_column(String(20))
     trigger_kind: Mapped[str] = mapped_column(String(30))
     trigger_node_id: Mapped[str] = mapped_column(String(100))
+    target_node_id: Mapped[str | None] = mapped_column(String(100))
+    retry_of_run_id: Mapped[str | None] = mapped_column(String(32))
+    replay_of_run_id: Mapped[str | None] = mapped_column(String(32))
+    data_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revision: Mapped[int]
     snapshot: Mapped[dict] = mapped_column(Document)
     input_data: Mapped[Any] = mapped_column(Document)
@@ -71,6 +76,7 @@ class NodeRun(Base):
     port: Mapped[str | None] = mapped_column(String(100))
     data: Mapped[Any | None] = mapped_column(Document)
     state: Mapped[dict | None] = mapped_column(Document)
+    inspection: Mapped[dict | None] = mapped_column(Document)
     error: Mapped[dict | None] = mapped_column(Document)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -222,8 +222,16 @@ def validate_graph(graph: Graph, check_binding: BindingCheck = binding_issues) -
             )
             continue
         operations[node.id] = operation
-        issues.extend(config_issues(node, operation))
-        issues.extend(check_binding(node, operation))
+        if node.disabled:
+            if operation.category != "connector" and node.type not in {"code", "set_fields"}:
+                issue("disable_unsupported", "Only ordinary actions can be disabled.", node.id)
+        else:
+            if node.type == "schedule_trigger" and graph.settings.timezone:
+                node = node.model_copy(
+                    update={"config": {**node.config, "timezone": graph.settings.timezone}}
+                )
+            issues.extend(config_issues(node, operation))
+            issues.extend(check_binding(node, operation))
 
     for node_id in graph.layout.keys() - nodes.keys():
         issue("unknown_layout_node", "Remove the position for the missing node.", node_id)
@@ -285,6 +293,14 @@ def validate_graph(graph: Graph, check_binding: BindingCheck = binding_issues) -
         available[node_id] = set.intersection(*parent_paths) if parent_paths else set()
 
     for node_id, node in nodes.items():
+        if node.disabled:
+            if sum(edge.target == node_id for edge in graph.edges) != 1:
+                issue(
+                    "disabled_step_input",
+                    "A disabled step needs exactly one incoming connection.",
+                    node_id,
+                )
+            continue
         if node.type == "parallel_split":
             join_id = node.config.get("join_node_id")
             join = nodes.get(join_id) if isinstance(join_id, str) else None
@@ -360,6 +376,14 @@ def validate_graph(graph: Graph, check_binding: BindingCheck = binding_issues) -
                 if target == node_id or target in ancestors[node_id]
             }
             source_node = nodes[source_id]
+            if source_node.disabled:
+                issue(
+                    "disabled_step_reference",
+                    f"{source_id} is disabled. Map from an enabled step instead.",
+                    node_id,
+                    field,
+                )
+                continue
             if route_ports == {"error"}:
                 source_schema = ERROR_SCHEMA | {"additionalProperties": False}
             elif source_node.type == "ai_agent" and isinstance(

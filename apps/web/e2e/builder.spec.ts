@@ -12,16 +12,17 @@ test("generates a draft that needs resources and previews a schedule revision", 
   await page.getByRole("button", { name: "Create workspace", exact: true }).click();
   await page.getByText("Generate from a prompt", { exact: true }).click();
   await page.getByLabel("Describe the workflow").fill("Read the Sales spreadsheet every weekday at 9 a.m. IST");
-  await page.getByRole("button", { name: "Generate draft" }).click();
+  await page.getByRole("button", { name: "Preview draft" }).click();
   await expect(page.getByText("Which spreadsheet should this workflow read?", { exact: true })).toBeVisible();
+  await expect(page.locator(".workflow-canvas .node-proposed")).toHaveCount(2);
+  await page.getByRole("button", { name: "Apply draft", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Workflow proposal", exact: true })).toBeVisible();
 
-  await page.getByText("Revise with a prompt", { exact: true }).click();
   await page.getByLabel("Describe the change").fill("Run this on Mondays only.");
   await page.getByRole("button", { name: "Preview revision" }).click();
   await expect(page.locator(".revision-preview pre")).toContainText('"cron": "0 9 * * 1"');
-  await expect(page.getByText("Draft revision 1", { exact: true })).toBeVisible();
+  await expect(page.getByText("Draft revision 2", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Apply revision" }).click();
   await expect(page.getByText("Revision applied to the draft.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Draft revision 2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Draft revision 3", { exact: true })).toBeVisible();
 });

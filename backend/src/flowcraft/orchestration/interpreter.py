@@ -32,7 +32,13 @@ class Interpreter:
             )
             if not plan.steps:
                 return
-            finish = await self.traverse(run_id, plan)
+            if plan.timeout_seconds is None:
+                finish = await self.traverse(run_id, plan)
+            else:
+                async with asyncio.timeout(plan.timeout_seconds):
+                    finish = await self.traverse(run_id, plan)
+        except TimeoutError:
+            finish = FinishRequest(run_id, "failed", "workflow_timed_out")
         except asyncio.CancelledError:
             await self.finish(FinishRequest(run_id, "canceled"))
             raise
@@ -41,9 +47,12 @@ class Interpreter:
         await self.finish(finish)
 
     async def traverse(self, run_id: str, plan: Plan) -> FinishRequest:
-        pending = {step.node_id: step for step in plan.steps}
+        pending = {step.node_id: step for step in plan.steps if step.node_id not in plan.reused}
         outgoing = {(source, port) for step in plan.steps for source, port in step.incoming}
-        outcomes: dict[str, StepOutcome] = {}
+        outcomes = {
+            node_id: StepOutcome(port, routes=routes)
+            for node_id, (port, routes) in plan.reused.items()
+        }
         unhandled = False
         while pending:
             ready = [

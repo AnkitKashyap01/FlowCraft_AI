@@ -16,6 +16,7 @@ from flowcraft.orchestration.control_logic import (
     reachable,
 )
 from flowcraft.orchestration.models import NodeRun, Run, utcnow
+from flowcraft.orchestration.preview import preview
 from flowcraft.orchestration.store import (
     authorize_run,
     enqueue_run,
@@ -47,7 +48,11 @@ class ControlActivities:
             if node_run is not None:
                 return self.state(db, run, node_run, node.type)
             node_run = NodeRun(
-                run_id=run.id, node_id=node.id, status="running", started_at=utcnow()
+                run_id=run.id,
+                node_id=node.id,
+                status="running",
+                started_at=utcnow(),
+                inspection={"parents": request.active_parents},
             )
             db.add(node_run)
             record_event(db, run, "node_started", node_id=node.id)
@@ -78,6 +83,14 @@ class ControlActivities:
                 else:
                     config = resolve_inputs(node.config, incoming, outputs)
                 config = spec.config.model_validate(config).model_dump(mode="json")
+                node_run.inspection = {
+                    "parents": request.active_parents,
+                    "input": preview(
+                        config["input"]
+                        if node.type in {"code", "subworkflow"}
+                        else {"incoming": incoming, "parameters": config}
+                    ),
+                }
                 return self.evaluate(
                     db, run, node_run, node.type, config, incoming, outputs, rows, graph, request
                 )

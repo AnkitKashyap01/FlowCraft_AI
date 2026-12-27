@@ -11,7 +11,13 @@ from flowcraft.api.errors import ApiError
 from flowcraft.connectors.service import binding_check
 from flowcraft.core.config import Settings
 from flowcraft.db.models import Membership
-from flowcraft.orchestration.store import sync_trigger, trigger_binding_issues, trigger_for
+from flowcraft.orchestration.models import Trigger
+from flowcraft.orchestration.store import (
+    error_handler_version,
+    sync_trigger,
+    trigger_binding_issues,
+    trigger_for,
+)
 from flowcraft.workflows.catalog import OPERATIONS
 from flowcraft.workflows.models import Workflow, WorkflowVersion
 from flowcraft.workflows.operation import Operation, OperationView
@@ -161,7 +167,11 @@ def compatible_child(db: Session, workflow: Workflow, version_id: str) -> bool:
 
 
 def validate_workflow(
-    db: Session, workflow: Workflow, user_id: str | None = None
+    db: Session,
+    workflow: Workflow,
+    user_id: str | None = None,
+    *,
+    reused_nodes: set[str] | None = None,
 ) -> ValidationReport:
     graph = Graph.model_validate(workflow.graph)
     if len(graph.nodes) > Settings().max_graph_nodes:
@@ -174,9 +184,30 @@ def validate_workflow(
                 )
             ],
         )
-    return validate_graph(
-        graph, lambda node, operation: workspace_binding(db, workflow, node, operation, user_id)
+    report = validate_graph(
+        graph,
+        lambda node, operation: (
+            []
+            if reused_nodes and node.id in reused_nodes
+            else workspace_binding(db, workflow, node, operation, user_id)
+        ),
     )
+    handler = graph.settings.error_workflow_id
+    if handler and (
+        handler == workflow.id or not error_handler_version(db, workflow.workspace_id, handler)
+    ):
+        return ValidationReport(
+            ready=False,
+            requirements=[
+                *report.requirements,
+                Requirement(
+                    code="invalid_error_workflow",
+                    field="error_workflow_id",
+                    message="Choose a different published workflow with a Manual Trigger in this workspace.",
+                ),
+            ],
+        )
+    return report
 
 
 def workflow_view(db: Session, workflow: Workflow, user_id: str) -> WorkflowView:
@@ -190,6 +221,22 @@ def workflow_view(db: Session, workflow: Workflow, user_id: str) -> WorkflowView
 @catalog_router.get("/operations")
 def catalog(_: CurrentUser) -> list[OperationView]:
     return [OperationView.from_operation(operation) for operation in OPERATIONS.values()]
+
+
+@router.get("/error-handlers")
+def list_error_handlers(workspace_id: str, principal: CurrentUser, db: Db) -> list[WorkflowSummary]:
+    require_role(db, workspace_id, principal.user.id)
+    workflows = db.scalars(
+        select(Workflow)
+        .join(Trigger, Trigger.workflow_id == Workflow.id)
+        .where(
+            Workflow.workspace_id == workspace_id,
+            Workflow.archived.is_(False),
+            Trigger.kind == "manual_trigger",
+        )
+        .order_by(Workflow.name, Workflow.id)
+    )
+    return [WorkflowSummary.model_validate(workflow) for workflow in workflows]
 
 
 @router.get("")
@@ -318,7 +365,7 @@ def publish_workflow(
             workflow_id=workflow.id,
             name=workflow.name,
             revision=workflow.revision,
-            graph=workflow.graph,
+            graph={key: value for key, value in workflow.graph.items() if key != "pinned_data"},
         )
         db.add(published)
         db.flush()

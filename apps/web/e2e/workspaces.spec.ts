@@ -14,8 +14,12 @@ test("creates an owner workspace and preserves the session across reloads", asyn
 
   await expect(page.getByRole("heading", { name: workspace, exact: true })).toBeVisible();
   await expect(page.getByText(email, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
   await page.reload();
   await expect(page.getByRole("heading", { name: workspace, exact: true })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });

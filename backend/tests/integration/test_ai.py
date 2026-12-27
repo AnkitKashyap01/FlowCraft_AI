@@ -13,6 +13,7 @@ from test_workflow_drafts import create_account
 from flowcraft.ai.activities import AgentActivities
 from flowcraft.connectors.activities import ConnectorActivities
 from flowcraft.orchestration.activities import RunActivities
+from flowcraft.orchestration.controls import ControlActivities
 from flowcraft.orchestration.interpreter import Interpreter
 from flowcraft.orchestration.relay import claim, deliver
 from flowcraft.orchestration.wire import StepRequest
@@ -34,6 +35,7 @@ def test_prompt_generation_resolution_and_revision(client, app, sessions, monkey
     workspace, headers = create_account(client, "builder-owner")
     base = f"/api/v1/workspaces/{workspace}"
     prompt = {"prompt": "Read the Sales spreadsheet each weekday at 9 a.m. IST"}
+    app.state.settings = app.state.settings.model_copy(update={"llm_provider": None})
     missing = client.post(base + "/ai/generate", headers=headers, json=prompt)
     assert missing.status_code == 503
     assert missing.json()["code"] == "llm_needs_setup"
@@ -96,6 +98,48 @@ def test_prompt_generation_resolution_and_revision(client, app, sessions, monkey
     assert applied.json()["graph"]["nodes"] == proposal["graph"]["nodes"]
 
 
+def test_generate_normalizes_agent_output_field_list(client, app, monkeypatch):
+    workspace, headers = create_account(client, "agent-schema")
+    enable_fixture(app, monkeypatch)
+    names = ["to", "subject", "text", "html"]
+
+    class Provider:
+        def request(self, job, context, timeout):
+            return {
+                "name": "Invitation draft",
+                "graph": {
+                    "nodes": [
+                        node("start", "manual_trigger"),
+                        node(
+                            "agent",
+                            "ai_agent",
+                            task="Draft the invitation",
+                            input={},
+                            tools=[],
+                            output_schema=[{"name": name, "type": "string"} for name in names],
+                        ),
+                    ],
+                    "edges": [edge("start", "agent")],
+                },
+            }
+
+    monkeypatch.setattr("flowcraft.api.ai.provider_for", lambda _: Provider())
+    response = client.post(
+        f"/api/v1/workspaces/{workspace}/ai/generate",
+        headers=headers,
+        json={"prompt": "Draft an invitation with an HTML poster"},
+    )
+    assert response.status_code == 201, response.text
+    workflow = response.json()["workflow"]
+    assert workflow["validation"]["ready"]
+    assert workflow["graph"]["nodes"][1]["config"]["output_schema"] == {
+        "type": "object",
+        "properties": {name: {"type": "string"} for name in names},
+        "required": names,
+        "additionalProperties": False,
+    }
+
+
 def test_agent_rejects_ungranted_tool(client, app, sessions, monkeypatch):
     workspace, headers = create_account(client, "agent-ungranted")
     enable_fixture(app, monkeypatch)
@@ -130,6 +174,63 @@ def test_agent_rejects_ungranted_tool(client, app, sessions, monkeypatch):
     assert outcome.port == "error"
     detail = client.get(f"/api/v1/workspaces/{workspace}/runs/{run_id}").json()
     assert detail["nodes"][-1]["error"]["code"] == "ai_tool_not_allowed"
+
+
+def test_agent_composes_email_from_bare_structured_output(client, app, sessions, monkeypatch):
+    workspace, headers = create_account(client, "agent-email-draft")
+    enable_fixture(app, monkeypatch)
+    email = {"subject": "Cricket Cup", "text": "Reply to join us."}
+    poster = "<p>New Year Cricket Cup 2027</p>"
+    schema = {
+        "type": "object",
+        "properties": {name: {"type": "string"} for name in email},
+        "required": list(email),
+        "additionalProperties": False,
+    }
+    run_id = queue_workflow(
+        client,
+        workspace,
+        headers,
+        [
+            node("start", "manual_trigger"),
+            node("agent", "ai_agent", task="Draft an invitation", input={}, output_schema=schema),
+            node(
+                "compose",
+                "set_fields",
+                mode="replace",
+                fields={
+                    "subject": {"$ref": "agent.subject"},
+                    "text": {"$ref": "agent.text"},
+                    "html": poster,
+                },
+            ),
+        ],
+        [edge("start", "agent"), edge("agent", "compose")],
+    )
+
+    class Provider:
+        def request(self, job, context, timeout):
+            return email
+
+    monkeypatch.setattr("flowcraft.ai.reasoning.provider_for", lambda _: Provider())
+    runtime = RunActivities(sessions, app.state.settings)
+    runtime.plan(run_id)
+    assert runtime.step(StepRequest(run_id, "start", [])).port == "main"
+    assert (
+        AgentActivities(sessions, app.state.settings)
+        .step(StepRequest(run_id, "agent", ["start"]))
+        .port
+        == "main"
+    )
+    assert (
+        ControlActivities(sessions, app.state.settings)
+        .execute(StepRequest(run_id, "compose", ["agent"]))
+        .port
+        == "main"
+    )
+    detail = client.get(f"/api/v1/workspaces/{workspace}/runs/{run_id}").json()
+    composed = next(item for item in detail["nodes"] if item["node_id"] == "compose")
+    assert composed["data"] == {"record": {**email, "html": poster}}
 
 
 @pytest.mark.skipif(

@@ -25,6 +25,7 @@ from flowcraft.connectors.service import (
 )
 from flowcraft.core.config import Settings
 from flowcraft.orchestration.models import ActionAttempt, NodeRun, utcnow
+from flowcraft.orchestration.preview import preview
 from flowcraft.orchestration.store import authorize_run, record_event, run_for
 from flowcraft.orchestration.wire import StepOutcome, StepRequest
 from flowcraft.workflows.catalog import OPERATIONS
@@ -53,7 +54,11 @@ class ConnectorActivities:
             node_run = db.get(NodeRun, (run.id, request.node_id))
             if node_run is None:
                 node_run = NodeRun(
-                    run_id=run.id, node_id=request.node_id, status="running", started_at=utcnow()
+                    run_id=run.id,
+                    node_id=request.node_id,
+                    status="running",
+                    started_at=utcnow(),
+                    inspection={"parents": request.active_parents},
                 )
                 db.add(node_run)
                 record_event(db, run, "node_started", node_id=node_run.node_id)
@@ -111,6 +116,7 @@ class ConnectorActivities:
                 config = spec.config.model_validate(
                     resolve_inputs(node.config, incoming, results)
                 ).model_dump(mode="json")
+                node_run.inspection = {"parents": request.active_parents, "input": preview(config)}
                 writes = performs_write(spec, config)
                 if writes:
                     guard_write(db, run, node.id, config)
@@ -211,7 +217,7 @@ class ConnectorActivities:
             return StepOutcome(node.port, review_required=node.status == "needs_review")
         node.status = "needs_review" if review else "failed" if error else "succeeded"
         node.port = None if review else "error" if error else "main"
-        node.data = output
+        node.data = None if run.data_purged_at else output
         node.error = error
         node.finished_at = utcnow()
         attempt = db.get(ActionAttempt, (run.id, request.node_id))

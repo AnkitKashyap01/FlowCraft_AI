@@ -7,7 +7,7 @@ from pydantic import Field, JsonValue, StringConstraints, ValidationError
 from sqlalchemy import select
 
 from flowcraft.ai.provider import provider_for
-from flowcraft.api.dependencies import Config, Db, WriteUser
+from flowcraft.api.dependencies import Config, CurrentUser, Db, WriteUser
 from flowcraft.api.errors import ApiError
 from flowcraft.api.workflows import (
     DraftCreate,
@@ -39,6 +39,7 @@ STRUCTURAL_ERRORS = {
     "invalid_port",
     "missing_edge_node",
 }
+JSON_SCHEMA_TYPES = {"string", "number", "integer", "boolean", "object", "array", "null"}
 
 
 class Generate(Contract):
@@ -62,6 +63,7 @@ class Generated(Contract):
 
 
 class RevisionProposal(Revision):
+    name: GraphName | None = None
     graph: Graph
     changed_node_ids: list[str]
     validation: ValidationReport
@@ -72,6 +74,26 @@ class ResolveField(Revision):
     node_id: Identifier
     field: Identifier
     value: JsonValue
+
+
+class ModelStatus(Contract):
+    model: str | None
+
+
+@router.get("/ai/model")
+def model_status(
+    workspace_id: str, principal: CurrentUser, db: Db, settings: Config
+) -> ModelStatus:
+    require_role(db, workspace_id, principal.user.id)
+    try:
+        provider_for(settings)
+    except ApiError:
+        return ModelStatus(model=None)
+    return ModelStatus(
+        model="Deterministic test model"
+        if settings.llm_provider == "fixture"
+        else settings.llm_model
+    )
 
 
 def context_for(db: Db, workspace_id: str, user_id: str, prompt: str, settings: Settings) -> dict:
@@ -138,6 +160,12 @@ def context_for(db: Db, workspace_id: str, user_id: str, prompt: str, settings: 
         "prompt": prompt,
         "connections": connections,
         "resources": metadata,
+        "agent_output_schema_example": {
+            "type": "object",
+            "properties": {"summary": {"type": "string"}},
+            "required": ["summary"],
+            "additionalProperties": False,
+        },
         "catalog": [
             {
                 "type": op.node_type,
@@ -158,11 +186,42 @@ def context_for(db: Db, workspace_id: str, user_id: str, prompt: str, settings: 
 
 def parse_proposal(response: dict) -> Proposal:
     try:
-        return Proposal.model_validate(response)
+        proposal = Proposal.model_validate(response)
     except ValidationError as error:
         raise ApiError(
             422, "invalid_ai_proposal", "The model returned an invalid workflow proposal."
         ) from error
+    for node in proposal.graph.nodes:
+        if node.type == "ai_agent":
+            schema = schema_from_fields(node.config.get("output_schema"))
+            if schema is not None:
+                node.config["output_schema"] = schema
+    return proposal
+
+
+def schema_from_fields(value: JsonValue) -> dict | None:
+    if not isinstance(value, list) or not value:
+        return None
+    properties: dict[str, dict[str, str]] = {}
+    for field in value:
+        if not isinstance(field, dict) or set(field) != {"name", "type"}:
+            return None
+        name, kind = field["name"], field["type"]
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or name in properties
+            or not isinstance(kind, str)
+            or kind not in JSON_SCHEMA_TYPES
+        ):
+            return None
+        properties[name] = {"type": kind}
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties),
+        "additionalProperties": False,
+    }
 
 
 def check_proposal(db: Db, workspace_id: str, user_id: str, proposal: Proposal, workflow_id=None):
@@ -214,7 +273,21 @@ def revise(
     require_revision(workflow, data.expected_revision)
     graph = Graph.model_validate(workflow.graph)
     context["graph"] = deepcopy(workflow.graph)
-    proposal = parse_proposal(provider_for(settings).request("revision", context, 45))
+    context["graph"].pop("pinned_data", None)
+    context["graph"].pop("notes", None)
+    context["graph"].pop("settings", None)
+    job = "revision" if graph.nodes else "draft"
+    proposal = parse_proposal(provider_for(settings).request(job, context, 45))
+    proposal.graph.notes = graph.notes
+    proposal.graph.settings = graph.settings
+    disabled = {node.id for node in graph.nodes if node.disabled}
+    for node in proposal.graph.nodes:
+        node.disabled = node.id in disabled
+    proposal.graph.pinned_data = {
+        node.id: graph.pinned_data[node.id]
+        for node in proposal.graph.nodes
+        if node.id in graph.pinned_data
+    }
     report = check_proposal(db, workspace_id, principal.user.id, proposal, workflow.id)
     before = {node.id: node for node in graph.nodes}
     after = {node.id: node for node in proposal.graph.nodes}
@@ -227,6 +300,7 @@ def revise(
         )
     return RevisionProposal(
         expected_revision=workflow.revision,
+        name=proposal.name if job == "draft" else None,
         graph=proposal.graph,
         changed_node_ids=sorted(changed),
         validation=report,

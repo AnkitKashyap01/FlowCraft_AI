@@ -18,6 +18,8 @@ class PlannedStep:
 class Plan:
     steps: list[PlannedStep]
     max_concurrency: int = 8
+    reused: dict[str, tuple[str, list[str]]] = field(default_factory=dict)
+    timeout_seconds: int | None = None
 
 
 @dataclass(frozen=True)

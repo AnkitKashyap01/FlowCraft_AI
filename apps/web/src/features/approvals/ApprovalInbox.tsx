@@ -7,7 +7,7 @@ import "./approvals.css";
 
 type Review = components["schemas"]["ApprovalView"];
 
-export function ApprovalInbox({ session, workspace }: { session: Session; workspace: Workspace }) {
+export function ApprovalInbox({ session, workspace, expanded }: { session: Session; workspace: Workspace; expanded?: boolean }) {
   const [pending, setPending] = useState<Review[]>([]);
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState("");
@@ -48,7 +48,7 @@ export function ApprovalInbox({ session, workspace }: { session: Session; worksp
     }
   }
 
-  return <details className="card approval-inbox">
+  return <details className="card approval-inbox" open={expanded || undefined}>
     <summary>Approvals {pending.length > 0 && <span aria-label={`${pending.length} pending`}>({pending.length})</span>}</summary>
     {error && <p role="alert" className="notice">{error}</p>}
     {message && <p role="status" className="workflow-notice">{message}</p>}
