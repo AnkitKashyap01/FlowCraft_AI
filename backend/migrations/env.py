@@ -1,8 +1,9 @@
 from alembic import context
 
+import flowcraft.connectors.models  # noqa: F401
 from flowcraft.core.config import Settings
 from flowcraft.db.session import database_sessions
-from flowcraft.workflows.models import Base
+from flowcraft.orchestration.models import Base
 
 settings = Settings()
 

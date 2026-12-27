@@ -46,6 +46,14 @@ def config_issues(node: Node, operation: Operation) -> Iterator[Requirement]:
             yield Requirement(code=code, node_id=node.id, field=str(field), message=issue["msg"])
 
     config = node.config
+    if operation.category == "trigger":
+        for path, _ in references(config):
+            yield Requirement(
+                code="trigger_requires_literal",
+                node_id=node.id,
+                field=".".join(path),
+                message="Trigger settings must be configured before the workflow starts.",
+            )
     if node.type == "schedule_trigger":
         cron = config.get("cron")
         if isinstance(cron, str) and (len(cron.split()) != 5 or not croniter.is_valid(cron)):

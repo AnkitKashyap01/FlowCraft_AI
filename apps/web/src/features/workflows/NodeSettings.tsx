@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { fieldLabel, getOperation } from "./types";
 import type { Graph, GraphNode, Operation } from "./types";
 
@@ -116,7 +117,7 @@ function upstreamOutputs(graph: Graph, nodeId: string, operations: Operation[]) 
   return outputs.sort();
 }
 
-export function NodeSettings({ graph, node, operation, operations, editable, onChange, onRemove }: {
+export function NodeSettings({ graph, node, operation, operations, editable, onChange, onRemove, signingField }: {
   graph: Graph;
   node: GraphNode;
   operation: Operation | undefined;
@@ -124,6 +125,7 @@ export function NodeSettings({ graph, node, operation, operations, editable, onC
   editable: boolean;
   onChange: (node: GraphNode) => void;
   onRemove: () => void;
+  signingField?: ReactNode;
 }) {
   const schema = operation?.input_schema as Schema | undefined;
   const references = upstreamOutputs(graph, node.id, operations);
@@ -136,7 +138,8 @@ export function NodeSettings({ graph, node, operation, operations, editable, onC
         onChange({ ...node, connection_id: event.target.value || null });
       }} />
     </label>}
-    {Object.entries(schema?.properties ?? {}).map(([name, field]) => <Field key={name}
+    {signingField}
+    {Object.entries(schema?.properties ?? {}).filter(([name]) => !signingField || name !== "signing_connection_id").map(([name, field]) => <Field key={name}
       label={fieldLabel(name)} schema={field} value={node.config[name]} references={references}
       editable={editable} onChange={(value) => {
         const config = { ...node.config };

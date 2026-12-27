@@ -15,6 +15,7 @@ dependencies = [
     "uvicorn>=0.35,<1",
     "croniter>=6,<8",
     "jsonschema>=4.25,<5",
+    "cryptography>=46,<50",
 ]
 
 [project.scripts]

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from flowcraft.api.dependencies import CurrentUser, Db, WriteUser
 from flowcraft.api.errors import ApiError
 from flowcraft.db.models import Membership
+from flowcraft.orchestration.store import sync_trigger, trigger_binding_issues, trigger_for
 from flowcraft.workflows.catalog import OPERATIONS
 from flowcraft.workflows.models import Workflow, WorkflowVersion
 from flowcraft.workflows.operation import Operation, OperationView
@@ -83,6 +84,9 @@ def require_revision(workflow: Workflow, expected: int) -> None:
 
 
 def workspace_binding(db: Session, workflow: Workflow, node: Node, operation: Operation):
+    trigger_requirements = trigger_binding_issues(db, workflow.workspace_id, node, operation)
+    if trigger_requirements is not None:
+        return trigger_requirements
     requirements = binding_issues(node, operation)
     if node.type in {"subworkflow", "for_each"}:
         field = "body_workflow_version_id" if node.type == "for_each" else "workflow_version_id"
@@ -195,6 +199,10 @@ def edit_workflow(
     if db.execute(statement).rowcount != 1:
         raise ApiError(409, "stale_revision", "This draft changed. Reload before saving again.")
     db.refresh(workflow)
+    if data.archived is True:
+        trigger = trigger_for(db, workflow.id, lock=True)
+        if trigger is not None:
+            trigger.enabled = False
     db.commit()
     return workflow_view(db, workflow)
 
@@ -260,6 +268,8 @@ def publish_workflow(
             graph=workflow.graph,
         )
         db.add(published)
+        db.flush()
+        sync_trigger(db, workflow, published, principal.user.id)
         db.commit()
     return VersionView.model_validate(published)
 

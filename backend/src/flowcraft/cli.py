@@ -11,7 +11,8 @@ from flowcraft.api.errors import ApiError
 from flowcraft.api.main import create_app
 from flowcraft.core.config import Settings
 from flowcraft.db.session import database_sessions
-from flowcraft.orchestration.startup import initialize_namespace, wait_for_work
+from flowcraft.orchestration.startup import initialize_namespace
+from flowcraft.orchestration.worker import run_worker
 from flowcraft.workspaces.accounts import create_owner
 
 
@@ -51,4 +52,4 @@ def main() -> None:
     elif args.command == "temporal-init":
         asyncio.run(initialize_namespace(settings))
     else:
-        asyncio.run(wait_for_work(settings, args.pool))
+        asyncio.run(run_worker(settings, args.pool))
